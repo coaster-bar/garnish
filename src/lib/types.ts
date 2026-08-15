@@ -1,0 +1,65 @@
+// Mirrors backend/app/schemas/*.py response shapes.
+
+export type VenuePublic = {
+  name: string
+  slug: string
+  timezone: string
+  sms_ordering_enabled: boolean
+  web_ordering_enabled: boolean
+  tax_rate_percent: number
+  default_gratuity_percent: number
+  tip_presets: number[]
+}
+
+export type MenuItem = {
+  id: string
+  number: number
+  name: string
+  description: string | null
+  price_cents: number
+  category: string | null
+}
+
+export type PatronMe = {
+  phone: string
+  dob: string | null
+  has_payment_method: boolean
+}
+
+export type OrderStatusValue =
+  | 'pending_confirm'
+  | 'confirmed'
+  | 'authorized'
+  | 'making'
+  | 'ready'
+  | 'completed'
+  | 'uncollected'
+  | 'voided'
+  | 'refunded'
+
+export type OrderItemOut = { name: string; quantity: number; unit_price_cents: number }
+
+export type OrderOut = {
+  id: string
+  status: OrderStatusValue
+  confirm_code: string
+  subtotal_cents: number
+  tax_cents: number
+  tip_cents: number
+  total_cents: number
+  items: OrderItemOut[]
+  token_label: string | null
+}
+
+export type StaffOut = { id: string; name: string }
+
+export type AdminOrderOut = {
+  id: string
+  confirm_code: string
+  status: OrderStatusValue
+  tip_cents: number
+  total_cents: number
+  items: { name: string; quantity: number }[]
+  token_label: string | null
+  binding_id: string | null
+}

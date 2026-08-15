@@ -1,0 +1,83 @@
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Layout } from '../../../components/Layout'
+import { NumericPad } from '../../../components/NumericPad'
+import { CodeDots } from '../../../components/CodeDots'
+import { api, PATRON_TOKEN_KEY } from '../../../lib/api-client'
+import { formatPhone } from '../../../lib/format'
+
+const CODE_LENGTH = 6
+const RESEND_COOLDOWN = 15
+
+type LocationState = { phone: string; devCode: string | null } | undefined
+
+export function Verify() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const state = location.state as LocationState
+
+  const [phone] = useState(state?.phone ?? null)
+  const [devCode, setDevCode] = useState(state?.devCode ?? null)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN)
+
+  useEffect(() => {
+    if (!phone) navigate('/auth')
+  }, [phone, navigate])
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000)
+    return () => clearTimeout(t)
+  }, [cooldown])
+
+  if (!phone) return null
+
+  async function press(digit: string) {
+    setError(null)
+    const next = (code + digit).slice(0, CODE_LENGTH)
+    setCode(next)
+    if (next.length === CODE_LENGTH) {
+      try {
+        const result = await api.verifyOtp(phone!, next)
+        localStorage.setItem(PATRON_TOKEN_KEY, result.token)
+        navigate(result.profile_complete ? '/order' : '/auth/dob')
+      } catch {
+        setError("That code didn't match.")
+        setTimeout(() => setCode(''), 400)
+      }
+    }
+  }
+
+  async function resend() {
+    if (cooldown > 0) return
+    const { dev_code } = await api.requestOtp(phone!)
+    setDevCode(dev_code)
+    setCode('')
+    setError(null)
+    setCooldown(RESEND_COOLDOWN)
+  }
+
+  return (
+    <Layout title="Verify">
+      <p className="eyebrow">Enter the code we texted to</p>
+      <h1 className="auth-phone">{formatPhone(phone)}</h1>
+
+      {devCode && (
+        <div className="dev-hint">
+          Dev preview — no SMS actually sent. Code: <strong>{devCode}</strong>
+        </div>
+      )}
+
+      <CodeDots length={CODE_LENGTH} filled={code.length} error={!!error} />
+      {error && <p className="field-error">{error}</p>}
+
+      <NumericPad onPress={press} onBackspace={() => setCode(code.slice(0, -1))} />
+
+      <button className="link-button" onClick={resend} disabled={cooldown > 0}>
+        {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+      </button>
+    </Layout>
+  )
+}
