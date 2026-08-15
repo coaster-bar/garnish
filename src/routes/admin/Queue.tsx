@@ -105,7 +105,7 @@ export function AdminQueue() {
         {active.map((o) => (
           <li key={o.id} className="order-card">
             <div className="order-card-header">
-              <span className="confirm-code">{o.confirm_code}</span>
+              <span className="order-handle">{o.order_handle}</span>
               <StatusBadge status={o.status} />
             </div>
             <ul className="order-items">
@@ -156,7 +156,7 @@ export function AdminQueue() {
             {past.map((o) => (
               <li key={o.id} className="order-card order-card-muted">
                 <div className="order-card-header">
-                  <span className="confirm-code">{o.confirm_code}</span>
+                  <span className="order-handle">{o.order_handle}</span>
                   <StatusBadge status={o.status} />
                 </div>
               </li>

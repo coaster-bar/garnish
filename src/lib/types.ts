@@ -42,7 +42,7 @@ export type OrderItemOut = { name: string; quantity: number; unit_price_cents: n
 export type OrderOut = {
   id: string
   status: OrderStatusValue
-  confirm_code: string
+  order_handle: string
   subtotal_cents: number
   tax_cents: number
   tip_cents: number
@@ -55,7 +55,7 @@ export type StaffOut = { id: string; name: string }
 
 export type AdminOrderOut = {
   id: string
-  confirm_code: string
+  order_handle: string
   status: OrderStatusValue
   tip_cents: number
   total_cents: number
