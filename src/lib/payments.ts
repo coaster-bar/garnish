@@ -24,7 +24,7 @@ export class CardError extends Error {}
 const STUB_PREFIX = 'pm_stub'
 
 /** Luhn check — the one piece of real validation a stub can honestly do. */
-function luhnValid(digits: string): boolean {
+export function luhnValid(digits: string): boolean {
   let sum = 0
   let double = false
   for (let i = digits.length - 1; i >= 0; i--) {
@@ -39,13 +39,34 @@ function luhnValid(digits: string): boolean {
   return digits.length >= 12 && sum % 10 === 0
 }
 
-function expiryValid(expiry: string): boolean {
-  const match = expiry.match(/^(\d{2})\s*\/?\s*(\d{2})$/)
-  if (!match) return false
-  const month = Number(match[1])
-  const year = 2000 + Number(match[2])
+/**
+ * Accepts what people actually type: 8/29, 08/29, 0829, 08 / 2029, 08-2029.
+ *
+ * The first version demanded exactly two digits for each half, which quietly
+ * rejected a single-digit month and a four-digit year — both of which look
+ * completely reasonable to the person typing them.
+ */
+export function expiryValid(expiry: string): boolean {
+  const digits = expiry.replace(/\D/g, '')
+  let month: number
+  let year: number
+
+  if (digits.length === 3 || digits.length === 4) {
+    // M/YY or MM/YY
+    const split = digits.length - 2
+    month = Number(digits.slice(0, split))
+    year = 2000 + Number(digits.slice(split))
+  } else if (digits.length === 5 || digits.length === 6) {
+    // M/YYYY or MM/YYYY
+    const split = digits.length - 4
+    month = Number(digits.slice(0, split))
+    year = Number(digits.slice(split))
+  } else {
+    return false
+  }
+
   if (month < 1 || month > 12) return false
-  // Last day of the expiry month.
+  // Last moment of the expiry month — cards are valid through it.
   return new Date(year, month, 0, 23, 59, 59) > new Date()
 }
 

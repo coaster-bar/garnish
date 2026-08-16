@@ -10,7 +10,8 @@ import {
   mergePendingCheckout,
 } from '../../lib/checkout'
 import { formatPhone } from '../../lib/format'
-import { CardError, tokenizeCard } from '../../lib/payments'
+import { CardError, expiryValid, luhnValid, tokenizeCard } from '../../lib/payments'
+import { normalizeUsPhone } from '../../lib/phone'
 import { computeTotalsPreview } from '../../lib/tipMath'
 import type { MenuItem, VenuePublic } from '../../lib/types'
 
@@ -50,6 +51,7 @@ export function Checkout() {
   const [knownPhone, setKnownPhone] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [invalidField, setInvalidField] = useState<string | null>(null)
 
   useEffect(() => {
     api.getVenue().then(setVenue).catch(() => setVenue(null))
@@ -131,18 +133,43 @@ export function Checkout() {
     if (phase === 'placing' && !busy) placeOrder()
   }, [phase, busy, placeOrder])
 
-  const digits = phone.replace(/\D/g, '')
-  const canSubmit =
-    digits.length === 10 && !!dob && cardNumber.replace(/\D/g, '').length >= 12 && !!expiry && !!cvc && consent
+  // Validation returns the FIRST thing wrong and which field it belongs to,
+  // rather than a boolean that disables the button. A disabled primary action
+  // with no explanation is indistinguishable from a broken page — the patron
+  // presses Continue, nothing happens, and nothing tells them why.
+  type FieldName = 'phone' | 'dob' | 'card' | 'expiry' | 'cvc' | 'consent'
+
+  function firstProblem(): { field: FieldName; message: string } | null {
+    if (!normalizeUsPhone(phone))
+      return { field: 'phone', message: 'Enter a 10-digit US mobile number.' }
+    if (!dob) return { field: 'dob', message: 'Enter your date of birth.' }
+    if (!luhnValid(cardNumber.replace(/\D/g, '')))
+      return { field: 'card', message: "That card number doesn't look right." }
+    if (!expiryValid(expiry)) return { field: 'expiry', message: 'Check the expiry date (MM/YY).' }
+    if (!/^\d{3,4}$/.test(cvc.trim())) return { field: 'cvc', message: 'Check the security code.' }
+    if (!consent)
+      return { field: 'consent', message: 'Please authorize the charge to continue.' }
+    return null
+  }
 
   async function submit() {
-    if (!canSubmit || busy) return
+    if (busy) return
+
+    const problem = firstProblem()
+    if (problem) {
+      setError(problem.message)
+      setInvalidField(problem.field)
+      document.getElementById(`field-${problem.field}`)?.focus()
+      return
+    }
+
     setBusy(true)
     setError(null)
+    setInvalidField(null)
     try {
       // Card goes to the provider first; only the token is ever stored.
       const paymentToken = await tokenizeCard({ number: cardNumber, expiry, cvc })
-      const e164 = `+1${digits}`
+      const e164 = normalizeUsPhone(phone)!
       mergePendingCheckout({ phone: e164, dob, paymentToken })
 
       const { dev_code } = await api.requestOtp(e164)
@@ -208,54 +235,96 @@ export function Checkout() {
         <>
           <p className="eyebrow">Your details</p>
           <input
-            className="auth-input"
+            id="field-phone"
+            className={`auth-input ${invalidField === 'phone' ? 'auth-input-invalid' : ''}`}
             type="tel"
             inputMode="tel"
+            autoComplete="tel"
             placeholder="(555) 555-5555"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => {
+              setPhone(e.target.value)
+              setInvalidField(null)
+              setError(null)
+            }}
             autoFocus
           />
-          <label className="field-label" htmlFor="dob">
+          <label className="field-label" htmlFor="field-dob">
             Date of birth
           </label>
           <input
-            id="dob"
-            className="auth-input"
+            id="field-dob"
+            className={`auth-input ${invalidField === 'dob' ? 'auth-input-invalid' : ''}`}
             type="date"
             value={dob}
-            onChange={(e) => setDob(e.target.value)}
+            onChange={(e) => {
+              setDob(e.target.value)
+              setInvalidField(null)
+              setError(null)
+            }}
           />
 
           <p className="eyebrow">Card</p>
+          {import.meta.env.DEV && (
+            <div className="dev-hint">
+              Dev — no real charge. Use <strong>4242 4242 4242 4242</strong>, any future expiry, any
+              CVC. The stub still runs a real Luhn check, so made-up numbers are rejected exactly as
+              a live provider would reject them.
+            </div>
+          )}
           <input
-            className="auth-input"
+            id="field-card"
+            className={`auth-input ${invalidField === 'card' ? 'auth-input-invalid' : ''}`}
             inputMode="numeric"
             autoComplete="cc-number"
             placeholder="Card number"
             value={cardNumber}
-            onChange={(e) => setCardNumber(e.target.value)}
+            onChange={(e) => {
+              setCardNumber(e.target.value)
+              setInvalidField(null)
+              setError(null)
+            }}
           />
           <div className="auth-row">
             <input
-              className="auth-input"
+              id="field-expiry"
+              className={`auth-input ${invalidField === 'expiry' ? 'auth-input-invalid' : ''}`}
+              inputMode="numeric"
               autoComplete="cc-exp"
               placeholder="MM/YY"
               value={expiry}
-              onChange={(e) => setExpiry(e.target.value)}
+              onChange={(e) => {
+                setExpiry(e.target.value)
+                setInvalidField(null)
+                setError(null)
+              }}
             />
             <input
-              className="auth-input"
+              id="field-cvc"
+              className={`auth-input ${invalidField === 'cvc' ? 'auth-input-invalid' : ''}`}
               inputMode="numeric"
               autoComplete="cc-csc"
               placeholder="CVC"
               value={cvc}
-              onChange={(e) => setCvc(e.target.value)}
+              onChange={(e) => {
+                setCvc(e.target.value)
+                setInvalidField(null)
+                setError(null)
+              }}
             />
           </div>
 
-          <label className="consent-row">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+          <label className={`consent-row ${invalidField === 'consent' ? 'consent-row-invalid' : ''}`}>
+            <input
+              id="field-consent"
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => {
+                setConsent(e.target.checked)
+                setInvalidField(null)
+                setError(null)
+              }}
+            />
             <span>
               I authorize Coaster to charge this card for orders I place by text or web, including future
               off-session charges. Your card is charged when your drink is handed to you.
@@ -271,7 +340,7 @@ export function Checkout() {
           {busy ? 'Placing order…' : `Place order · $${(totals.totalCents / 100).toFixed(2)}`}
         </button>
       ) : (
-        <button className="btn btn-primary btn-lg btn-block" disabled={!canSubmit || busy} onClick={submit}>
+        <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={submit}>
           {busy ? 'Checking card…' : `Continue · $${(totals.totalCents / 100).toFixed(2)}`}
         </button>
       )}
