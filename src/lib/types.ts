@@ -9,6 +9,7 @@ export type VenuePublic = {
   tax_rate_percent: number
   default_gratuity_percent: number
   tip_presets: number[]
+  age_gate_minimum: number
 }
 
 export type MenuItem = {

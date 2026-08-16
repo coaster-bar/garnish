@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
 import { ApiError, api, PATRON_TOKEN_KEY } from '../../lib/api-client'
+import { dobProblem } from '../../lib/age'
 import { clearCart, getCart } from '../../lib/cart'
 import {
   clearPendingCheckout,
@@ -32,6 +33,9 @@ import type { MenuItem, VenuePublic } from '../../lib/types'
 // confirms a total.
 
 type Phase = 'loading' | 'collect' | 'placing' | 'returning'
+type FieldName = 'phone' | 'dob' | 'card' | 'expiry' | 'cvc' | 'consent'
+
+const FIELD_ORDER: FieldName[] = ['phone', 'dob', 'card', 'expiry', 'cvc', 'consent']
 
 export function Checkout() {
   const navigate = useNavigate()
@@ -51,7 +55,7 @@ export function Checkout() {
   const [knownPhone, setKnownPhone] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [invalidField, setInvalidField] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({})
 
   useEffect(() => {
     api.getVenue().then(setVenue).catch(() => setVenue(null))
@@ -133,39 +137,63 @@ export function Checkout() {
     if (phase === 'placing' && !busy) placeOrder()
   }, [phase, busy, placeOrder])
 
-  // Validation returns the FIRST thing wrong and which field it belongs to,
-  // rather than a boolean that disables the button. A disabled primary action
-  // with no explanation is indistinguishable from a broken page — the patron
-  // presses Continue, nothing happens, and nothing tells them why.
-  type FieldName = 'phone' | 'dob' | 'card' | 'expiry' | 'cvc' | 'consent'
+  // One validator per field, shared by blur and submit so the two can never
+  // disagree about what counts as valid. The backend re-checks all of it —
+  // this only buys immediate feedback (see api/patron.py).
 
-  function firstProblem(): { field: FieldName; message: string } | null {
-    if (!normalizeUsPhone(phone))
-      return { field: 'phone', message: 'Enter a 10-digit US mobile number.' }
-    if (!dob) return { field: 'dob', message: 'Enter your date of birth.' }
-    if (!luhnValid(cardNumber.replace(/\D/g, '')))
-      return { field: 'card', message: "That card number doesn't look right." }
-    if (!expiryValid(expiry)) return { field: 'expiry', message: 'Check the expiry date (MM/YY).' }
-    if (!/^\d{3,4}$/.test(cvc.trim())) return { field: 'cvc', message: 'Check the security code.' }
-    if (!consent)
-      return { field: 'consent', message: 'Please authorize the charge to continue.' }
-    return null
+  function validateField(field: FieldName): string | undefined {
+    switch (field) {
+      case 'phone':
+        return normalizeUsPhone(phone) ? undefined : 'Enter a 10-digit US mobile number.'
+      case 'dob':
+        // The venue's own minimum, not a hardcoded 21 — age_gate_minimum is
+        // configurable per venue. Falls back to 21 only while the venue
+        // request is in flight.
+        return dobProblem(dob, venue?.age_gate_minimum ?? 21)?.message
+      case 'card':
+        return luhnValid(cardNumber.replace(/\D/g, ''))
+          ? undefined
+          : 'That card number doesn\u2019t look right.'
+      case 'expiry':
+        return expiryValid(expiry) ? undefined : 'Check the expiry date (MM/YY).'
+      case 'cvc':
+        return /^\d{3,4}$/.test(cvc.trim()) ? undefined : 'Check the security code.'
+      case 'consent':
+        return consent ? undefined : 'Please authorize the charge to continue.'
+    }
+  }
+
+  /**
+   * Validate when the patron *leaves* a field — never while they are still
+   * filling it in for the first time. "You must be 21" appearing after the
+   * first digit of a birth year is noise, and it is exactly why
+   * validate-on-change feels hostile. Leaving the field is the signal that
+   * they consider it finished.
+   */
+  function handleBlur(field: FieldName) {
+    setFieldErrors((prev) => ({ ...prev, [field]: validateField(field) }))
+  }
+
+  /** Editing clears the complaint; it re-checks on the next blur. */
+  function clearFieldError(field: FieldName) {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev))
+    setError(null)
   }
 
   async function submit() {
     if (busy) return
 
-    const problem = firstProblem()
-    if (problem) {
-      setError(problem.message)
-      setInvalidField(problem.field)
-      document.getElementById(`field-${problem.field}`)?.focus()
+    const problems: Partial<Record<FieldName, string>> = {}
+    for (const field of FIELD_ORDER) problems[field] = validateField(field)
+    const firstBad = FIELD_ORDER.find((field) => problems[field])
+    if (firstBad) {
+      setFieldErrors(problems)
+      document.getElementById(`field-${firstBad}`)?.focus()
       return
     }
 
     setBusy(true)
     setError(null)
-    setInvalidField(null)
     try {
       // Card goes to the provider first; only the token is ever stored.
       const paymentToken = await tokenizeCard({ number: cardNumber, expiry, cvc })
@@ -180,6 +208,10 @@ export function Checkout() {
       setBusy(false)
     }
   }
+
+  const inputClass = (field: FieldName) => `auth-input ${fieldErrors[field] ? 'auth-input-invalid' : ''}`
+  const FieldError = ({ field }: { field: FieldName }) =>
+    fieldErrors[field] ? <p className="field-error">{fieldErrors[field]}</p> : null
 
   if (lines.length === 0 && phase !== 'placing') {
     return (
@@ -236,7 +268,7 @@ export function Checkout() {
           <p className="eyebrow">Your details</p>
           <input
             id="field-phone"
-            className={`auth-input ${invalidField === 'phone' ? 'auth-input-invalid' : ''}`}
+            className={inputClass('phone')}
             type="tel"
             inputMode="tel"
             autoComplete="tel"
@@ -244,25 +276,28 @@ export function Checkout() {
             value={phone}
             onChange={(e) => {
               setPhone(e.target.value)
-              setInvalidField(null)
-              setError(null)
+              clearFieldError('phone')
             }}
+            onBlur={() => handleBlur('phone')}
             autoFocus
           />
+          <FieldError field="phone" />
+
           <label className="field-label" htmlFor="field-dob">
             Date of birth
           </label>
           <input
             id="field-dob"
-            className={`auth-input ${invalidField === 'dob' ? 'auth-input-invalid' : ''}`}
+            className={inputClass('dob')}
             type="date"
             value={dob}
             onChange={(e) => {
               setDob(e.target.value)
-              setInvalidField(null)
-              setError(null)
+              clearFieldError('dob')
             }}
+            onBlur={() => handleBlur('dob')}
           />
+          <FieldError field="dob" />
 
           <p className="eyebrow">Card</p>
           {import.meta.env.DEV && (
@@ -274,21 +309,23 @@ export function Checkout() {
           )}
           <input
             id="field-card"
-            className={`auth-input ${invalidField === 'card' ? 'auth-input-invalid' : ''}`}
+            className={inputClass('card')}
             inputMode="numeric"
             autoComplete="cc-number"
             placeholder="Card number"
             value={cardNumber}
             onChange={(e) => {
               setCardNumber(e.target.value)
-              setInvalidField(null)
-              setError(null)
+              clearFieldError('card')
             }}
+            onBlur={() => handleBlur('card')}
           />
+          <FieldError field="card" />
+
           <div className="auth-row">
             <input
               id="field-expiry"
-              className={`auth-input ${invalidField === 'expiry' ? 'auth-input-invalid' : ''}`}
+              className={inputClass('expiry')}
               inputMode="numeric"
               autoComplete="cc-exp"
               placeholder="MM/YY"
@@ -298,34 +335,36 @@ export function Checkout() {
                 // The slash is inserted for the patron as they type; the
                 // previous value is passed so deletion doesn't fight them.
                 setExpiry(formatExpiryInput(e.target.value, expiry))
-                setInvalidField(null)
-                setError(null)
+                clearFieldError('expiry')
               }}
+              onBlur={() => handleBlur('expiry')}
             />
             <input
               id="field-cvc"
-              className={`auth-input ${invalidField === 'cvc' ? 'auth-input-invalid' : ''}`}
+              className={inputClass('cvc')}
               inputMode="numeric"
               autoComplete="cc-csc"
               placeholder="CVC"
+              maxLength={4}
               value={cvc}
               onChange={(e) => {
                 setCvc(e.target.value)
-                setInvalidField(null)
-                setError(null)
+                clearFieldError('cvc')
               }}
+              onBlur={() => handleBlur('cvc')}
             />
           </div>
+          <FieldError field="expiry" />
+          <FieldError field="cvc" />
 
-          <label className={`consent-row ${invalidField === 'consent' ? 'consent-row-invalid' : ''}`}>
+          <label className={`consent-row ${fieldErrors.consent ? 'consent-row-invalid' : ''}`}>
             <input
               id="field-consent"
               type="checkbox"
               checked={consent}
               onChange={(e) => {
                 setConsent(e.target.checked)
-                setInvalidField(null)
-                setError(null)
+                clearFieldError('consent')
               }}
             />
             <span>
@@ -333,6 +372,7 @@ export function Checkout() {
               off-session charges. Your card is charged when your drink is handed to you.
             </span>
           </label>
+          <FieldError field="consent" />
         </>
       )}
 
