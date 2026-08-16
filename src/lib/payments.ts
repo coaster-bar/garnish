@@ -71,6 +71,42 @@ export function expiryValid(expiry: string): boolean {
 }
 
 /**
+ * Format an expiry field as the patron types, inserting the slash for them.
+ *
+ * Takes the raw input and the previously displayed value, because the hard
+ * case is deletion and it cannot be detected from the new value alone. Once
+ * the field reads "12/" and the patron presses backspace, the browser hands
+ * back "12" — and a formatter that only looks forward re-appends the slash, so
+ * the caret never moves and the field appears frozen. Comparing lengths tells
+ * us they were deleting, and we leave the slash off.
+ *
+ * A single leading digit above 1 is unambiguous — nobody means month 30 — so
+ * "3" becomes "03/" rather than waiting for a second digit.
+ *
+ * Years are allowed to run to four digits so a pasted "12/2029" survives;
+ * expiryValid() accepts both widths.
+ */
+export function formatExpiryInput(next: string, previous: string): string {
+  const digits = next.replace(/\D/g, '').slice(0, 6)
+  const deleting = next.length < previous.length
+
+  if (digits.length === 0) return ''
+
+  if (digits.length === 1) {
+    // 2-9 can only be a zero-padded month. Don't pad while deleting, or
+    // backspacing from "03/" to "0" would immediately restore "03/".
+    if (!deleting && digits >= '2') return `0${digits}/`
+    return digits
+  }
+
+  if (digits.length === 2) {
+    return deleting ? digits : `${digits}/`
+  }
+
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`
+}
+
+/**
  * Exchange card details for an opaque token.
  *
  * Real providers reject the card here — wrong number, expired, declined BIN —

@@ -10,7 +10,7 @@ import {
   mergePendingCheckout,
 } from '../../lib/checkout'
 import { formatPhone } from '../../lib/format'
-import { CardError, expiryValid, luhnValid, tokenizeCard } from '../../lib/payments'
+import { CardError, expiryValid, formatExpiryInput, luhnValid, tokenizeCard } from '../../lib/payments'
 import { normalizeUsPhone } from '../../lib/phone'
 import { computeTotalsPreview } from '../../lib/tipMath'
 import type { MenuItem, VenuePublic } from '../../lib/types'
@@ -292,9 +292,12 @@ export function Checkout() {
               inputMode="numeric"
               autoComplete="cc-exp"
               placeholder="MM/YY"
+              maxLength={7}
               value={expiry}
               onChange={(e) => {
-                setExpiry(e.target.value)
+                // The slash is inserted for the patron as they type; the
+                // previous value is passed so deletion doesn't fight them.
+                setExpiry(formatExpiryInput(e.target.value, expiry))
                 setInvalidField(null)
                 setError(null)
               }}
