@@ -3,6 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+    <!-- Files live in public/ so Vite copies them to the dist root untouched;
+         referencing them from src/ would hash the filenames, and a favicon has
+         to sit at a stable path. -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="408x408" href="/favicon.png" />
+    <!-- The patron surface is a page people may add to a phone home screen
+         from the bar, so iOS needs its own square. -->
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <meta name="theme-color" content="#F4F1EA" />
     <title>coaster</title>
   </head>
   <body>

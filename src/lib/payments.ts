@@ -1,0 +1,83 @@
+// Client-side card tokenization — stubbed.
+//
+// This is the seam a real provider SDK drops into: Stripe Elements, or Square's
+// Web Payments SDK. Both work the same way and the shape here matches theirs
+// deliberately — the card details go straight from the form to the provider,
+// which hands back an opaque token, and only that token is ever given to our
+// backend or held in browser storage.
+//
+// That property is the reason this function exists at all rather than the
+// checkout screen posting a card number. A raw PAN must never reach our server,
+// our logs, or sessionStorage, and building the flow around a token from the
+// start means swapping the stub for a real SDK changes this file and nothing
+// else. The backend already takes a `payment_method_token` (see
+// api.savePaymentMethod), so the contract on the other side is unchanged too.
+
+export type CardInput = {
+  number: string
+  expiry: string
+  cvc: string
+}
+
+export class CardError extends Error {}
+
+const STUB_PREFIX = 'pm_stub'
+
+/** Luhn check — the one piece of real validation a stub can honestly do. */
+function luhnValid(digits: string): boolean {
+  let sum = 0
+  let double = false
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let d = digits.charCodeAt(i) - 48
+    if (double) {
+      d *= 2
+      if (d > 9) d -= 9
+    }
+    sum += d
+    double = !double
+  }
+  return digits.length >= 12 && sum % 10 === 0
+}
+
+function expiryValid(expiry: string): boolean {
+  const match = expiry.match(/^(\d{2})\s*\/?\s*(\d{2})$/)
+  if (!match) return false
+  const month = Number(match[1])
+  const year = 2000 + Number(match[2])
+  if (month < 1 || month > 12) return false
+  // Last day of the expiry month.
+  return new Date(year, month, 0, 23, 59, 59) > new Date()
+}
+
+/**
+ * Exchange card details for an opaque token.
+ *
+ * Real providers reject the card here — wrong number, expired, declined BIN —
+ * which is why this returns a rejected promise rather than a boolean. Keeping
+ * that shape means the checkout screen's error handling is already correct
+ * when the stub is replaced.
+ */
+export async function tokenizeCard(card: CardInput): Promise<string> {
+  const digits = card.number.replace(/\D/g, '')
+
+  if (!luhnValid(digits)) throw new CardError("That card number doesn't look right.")
+  if (!expiryValid(card.expiry)) throw new CardError('Check the expiry date.')
+  if (!/^\d{3,4}$/.test(card.cvc.trim())) throw new CardError('Check the security code.')
+
+  // Simulated network hop, so the button's pending state is exercised in dev.
+  await new Promise((resolve) => setTimeout(resolve, 350))
+
+  const last4 = digits.slice(-4)
+  const nonce = Math.random().toString(36).slice(2, 10)
+  return `${STUB_PREFIX}_${last4}_${nonce}`
+}
+
+/** Last four digits, for display. Never re-derive this from a stored PAN. */
+export function last4FromToken(token: string): string | null {
+  const match = token.match(/^pm_stub_(\d{4})_/)
+  return match ? match[1] : null
+}
+
+export function isStubToken(token: string): boolean {
+  return token.startsWith(STUB_PREFIX)
+}

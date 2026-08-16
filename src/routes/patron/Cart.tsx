@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
-import { ApiError, api } from '../../lib/api-client'
-import { clearCart, getCart } from '../../lib/cart'
+import { api } from '../../lib/api-client'
+import { getCart } from '../../lib/cart'
+import { mergePendingCheckout } from '../../lib/checkout'
 import { computeTotalsPreview, type TipMode } from '../../lib/tipMath'
 import type { MenuItem, VenuePublic } from '../../lib/types'
 
@@ -13,8 +14,6 @@ export function Cart() {
   const [cart] = useState(getCart())
   const [tipMode, setTipMode] = useState<TipMode>('default')
   const [customTip, setCustomTip] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     api.getVenue().then(setVenue).catch(() => setVenue(null))
@@ -36,22 +35,11 @@ export function Cart() {
     ? computeTotalsPreview(subtotalCents, venue.tax_rate_percent, venue.default_gratuity_percent, tip)
     : { subtotalCents, taxCents: 0, tipCents: 0, totalCents: subtotalCents }
 
-  async function confirm() {
-    if (submitting) return
-    setSubmitting(true)
-    setError(null)
-    try {
-      const order = await api.createOrder(
-        lines.map(({ line }) => ({ menu_item_id: line.menuItemId, quantity: line.quantity })),
-        tip.mode,
-        tip.value,
-      )
-      clearCart()
-      navigate(`/order/status/${order.id}`)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Something went wrong')
-      setSubmitting(false)
-    }
+  // The tip is chosen here, with the drinks, and carried to checkout — it is
+  // part of composing the order, not part of paying for it.
+  function toCheckout() {
+    mergePendingCheckout({ tipMode: tip.mode, tipValue: tip.value })
+    navigate('/order/checkout')
   }
 
   if (lines.length === 0) {
@@ -141,10 +129,8 @@ export function Cart() {
         </div>
       </div>
 
-      {error && <p className="field-error">{error}</p>}
-
-      <button className="btn btn-primary btn-lg btn-block" disabled={submitting} onClick={confirm}>
-        {submitting ? 'Placing order…' : `Confirm & pay $${(totals.totalCents / 100).toFixed(2)}`}
+      <button className="btn btn-primary btn-lg btn-block" onClick={toCheckout}>
+        {`Checkout · $${(totals.totalCents / 100).toFixed(2)}`}
       </button>
     </Layout>
   )

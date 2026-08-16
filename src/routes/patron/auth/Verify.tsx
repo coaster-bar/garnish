@@ -9,7 +9,7 @@ import { formatPhone } from '../../../lib/format'
 const CODE_LENGTH = 6
 const RESEND_COOLDOWN = 15
 
-type LocationState = { phone: string; devCode: string | null } | undefined
+type LocationState = { phone: string; devCode: string | null; returnTo?: string } | undefined
 
 export function Verify() {
   const navigate = useNavigate()
@@ -17,6 +17,7 @@ export function Verify() {
   const state = location.state as LocationState
 
   const [phone] = useState(state?.phone ?? null)
+  const [returnTo] = useState(state?.returnTo ?? null)
   const [devCode, setDevCode] = useState(state?.devCode ?? null)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -42,7 +43,11 @@ export function Verify() {
       try {
         const result = await api.verifyOtp(phone!, next)
         localStorage.setItem(PATRON_TOKEN_KEY, result.token)
-        navigate(result.profile_complete ? '/order' : '/auth/dob')
+        // Checkout sent us here mid-order and is holding the rest of the
+        // patron's details — go back and let it finish rather than dropping
+        // them into a profile flow they have already completed.
+        if (returnTo) navigate(returnTo, { replace: true })
+        else navigate(result.profile_complete ? '/order' : '/order/cart')
       } catch {
         setError("That code didn't match.")
         setTimeout(() => setCode(''), 400)

@@ -24,18 +24,11 @@ export function Landing() {
         <p className="eyebrow">You scanned the coaster at</p>
         <h1>{venue?.name ?? '…'}</h1>
 
-        {ready ? (
-          <>
-            <Link to="/order" className="btn btn-primary btn-lg">
-              View menu
-            </Link>
-            <p className="signed-in-as">Signed in as {formatPhone(patron!.phone)}</p>
-          </>
-        ) : (
-          <Link to="/auth" className="btn btn-primary btn-lg">
-            Get started
-          </Link>
-        )}
+        {/* No auth gate. Browsing is free; details are asked for at checkout. */}
+        <Link to="/order" className="btn btn-primary btn-lg">
+          View menu
+        </Link>
+        {ready && <p className="signed-in-as">Signed in as {formatPhone(patron!.phone)}</p>}
 
         <Link to="/admin" className="staff-link">
           Staff login

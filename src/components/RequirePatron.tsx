@@ -18,11 +18,14 @@ export function RequirePatron({ children }: { children: ReactNode }) {
         return
       }
       try {
-        const me = await api.getMe()
+        // Only a valid session is required. Profile completeness used to be
+        // checked here and used to redirect into standalone DOB/payment
+        // screens — but those details are now collected at checkout, so an
+        // order cannot exist without them. Re-checking would only push a
+        // patron with a live order back into a form they already filled in.
+        await api.getMe()
         if (cancelled) return
-        if (!me.dob) navigate('/auth/dob')
-        else if (!me.has_payment_method) navigate('/auth/payment')
-        else setStatus('ready')
+        setStatus('ready')
       } catch {
         // Invalid/expired token, or the server's unreachable — either way,
         // back to the front of the auth flow.
