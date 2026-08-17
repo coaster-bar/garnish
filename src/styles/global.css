@@ -1,18 +1,40 @@
 :root {
-  /* Blue hour. A cool, blue-biased near-black rather than a neutral one, with
-     a periwinkle accent — chosen partly because it leaves green and red
-     entirely to the status pills. Accent, success and danger sit side by side
-     on the queue and the order list, so an accent anywhere near either of
-     them costs the badges their meaning. */
-  --bg: #0e1116;
-  --surface: #171b23;
-  --surface-2: #202631;
-  --border: #2b3340;
-  --text: #eef1f6;
-  --text-dim: #929cad;
-  --accent: #7c8cff;
-  --accent-text: #0b0e1a;
-  --danger: #e2574c;
+  /* Navy and rose. The four source colours are #1A2A4F / #F7A5A5 / #FFDBB6 /
+     #FFF2EF, and all four have a job below.
+
+     Two of them needed help. The navy is a surface colour, not a page ground —
+     used flat behind everything it leaves nothing for cards to sit *on*, so
+     the page uses a darker shade of the same hue and the navy itself becomes
+     the raised surface. And the rose is a warm mid-tone, so it can't also be
+     the body text; the palette's off-white takes that, and a navy-tinted grey
+     handles secondary text so it reads as part of the ground rather than as
+     text that faded. */
+  --bg: #101c34;
+  --surface: #1a2a4f;
+  --surface-2: #24375f;
+  --border: #2f4674;
+  --text: #fff2ef;
+  --text-dim: #9db0d2;
+  --accent: #f7a5a5;
+  /* The palette's own navy, not black — it's the darkest thing on hand and it
+     keeps the primary button inside the scheme. */
+  --accent-text: #1a2a4f;
+  /* The peach. Reserved for the retrieval token: the drink-is-ready reveal is
+     the one genuinely celebratory moment in the app, and giving it a colour of
+     its own stops it competing with every ordinary button. */
+  --accent-2: #ffdbb6;
+
+  /* Semantic colours are allowed outside the brand palette, and here they have
+     to be. The accent is a pale rose, which sits close enough to a warning red
+     that the two would blur on a status pill — so danger stays far more
+     saturated than the accent, and success stays green because nothing in a
+     four-colour warm palette can carry "ready".
+
+     This exact value is contrast-driven. A deeper red separated from the rose
+     more cleanly but measured 4.14:1 on the page, under the 4.5 small text
+     needs — and danger's job here is field errors and status pills, both of
+     which are small. 4.76:1 with the saturation still doing the separating. */
+  --danger: #e8574a;
   --success: #4caf7d;
 
   /* Tinted backgrounds for the status pills, derived rather than written out.
@@ -339,6 +361,10 @@ input {
   font-weight: 700;
   letter-spacing: 0.04em;
   margin-top: 6px;
+  /* The peach, and the only place it appears. This is the screen someone holds
+     up at a crowded rail to be handed a drink — it should not look like every
+     other heading in the app. */
+  color: var(--accent-2);
 }
 
 .waiting-copy {
