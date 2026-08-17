@@ -40,6 +40,11 @@ export type Menu = {
   sections: MenuSection[]
 }
 
+/** What checkout still has to ask a given number for. */
+export type CheckoutLookup = {
+  needs_details: boolean
+}
+
 export type PatronMe = {
   phone: string
   dob: string | null

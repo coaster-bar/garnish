@@ -1,5 +1,6 @@
 import type {
   AdminOrderOut,
+  CheckoutLookup,
   Menu,
   OrderOut,
   PatronMe,
@@ -71,6 +72,19 @@ export const api = {
     publicRequest<VenueSummary[]>(
       `/public/venues${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`,
     ),
+
+  /**
+   * Does checkout have more to ask this number than a code?
+   *
+   * POST rather than GET so the number stays out of URLs, access logs and
+   * browser history. Rate limited server-side — it is unauthenticated and
+   * answers a question about someone else's phone number.
+   */
+  checkoutLookup: (slug: string, phone: string) =>
+    publicRequest<CheckoutLookup>(`/public/venues/${slug}/checkout/lookup`, {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    }),
 
   getVenue: (slug: string) => publicRequest<VenuePublic>(`/public/venues/${slug}`),
   getMenu: (slug: string) => publicRequest<Menu>(`/public/venues/${slug}/menu`),

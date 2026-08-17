@@ -934,3 +934,36 @@ input {
   gap: 20px;
   margin-top: 12px;
 }
+
+/* The lookup's own note. Small and grey on purpose: it resolves in a few
+   hundred milliseconds, nothing waits on it, and announcing a background
+   request the patron never asked for only invites them to wonder about it. */
+.lookup-note {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  margin: -6px 0 12px;
+}
+
+/* The card and date-of-birth fields, once the lookup says they're needed.
+   Animated in so they read as an addition to the form rather than as the page
+   having jumped underneath a thumb already reaching for the button. */
+.details-reveal {
+  animation: reveal 180ms ease-out;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .details-reveal {
+    animation: none;
+  }
+}

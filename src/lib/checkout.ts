@@ -8,11 +8,14 @@ import type { TipMode } from './tipMath'
 // that has forgotten it. sessionStorage rather than router state so a reload
 // or an accidental back-swipe doesn't lose it either.
 //
-// Note what is NOT in here any more: a date of birth, and a payment token.
-// Both used to be parked here across the OTP round trip, because the card was
-// collected before the patron had proven they owned the phone number. Now the
-// card step happens after verification, so those go straight to the backend
-// and never touch browser storage at all.
+// A date of birth and a payment token ride along, because the card form is
+// filled in before the OTP round trip and neither can be sent to the backend
+// until there's a patron token to send them with.
+//
+// Note what is NOT in here, and must never be: a card number. Only the opaque
+// token from lib/payments.ts — see the note at the top of that file. A raw PAN
+// in sessionStorage would outlive the tab's memory and be readable by any
+// script on the origin.
 //
 // Keyed by venue, for the same reason the cart is (see lib/cart.ts): the tip
 // was chosen against one venue's default gratuity and preset list, so it must
@@ -23,6 +26,9 @@ const key = (slug: string) => `coaster-pending-checkout:${slug}`
 export type PendingCheckout = {
   tipMode: TipMode
   tipValue?: number
+  dob?: string
+  /** Opaque provider token. Never a card number. */
+  paymentToken?: string
   /**
    * Set when checkout hands off to the OTP screen, cleared when it takes over
    * again. It's how the screen tells "the patron just verified as part of
