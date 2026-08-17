@@ -17,6 +17,9 @@ export function UserMenu({ slug }: { slug: string }) {
   const navigate = useNavigate()
   const [patron, setPatron] = useState<PatronMe | null>(null)
   const [open, setOpen] = useState(false)
+  // How many orders are still going. Shown as a badge, because an order
+  // waiting at the rail is the one thing worth interrupting someone for.
+  const [liveCount, setLiveCount] = useState(0)
   const wrapper = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -29,6 +32,10 @@ export function UserMenu({ slug }: { slug: string }) {
       .getMe()
       .then((me) => !cancelled && setPatron(me))
       .catch(() => !cancelled && setPatron(null))
+    api
+      .listMyOrders('live')
+      .then((rows) => !cancelled && setLiveCount(rows.length))
+      .catch(() => !cancelled && setLiveCount(0))
     return () => {
       cancelled = true
     }
@@ -92,6 +99,15 @@ export function UserMenu({ slug }: { slug: string }) {
                 <span className="user-dropdown-label">Signed in as</span>
                 <span className="user-dropdown-phone">{formatPhone(patron.phone)}</span>
               </div>
+              <Link
+                to={venuePath(slug, '/account/orders')}
+                role="menuitem"
+                className="user-dropdown-item"
+                onClick={() => setOpen(false)}
+              >
+                Your orders
+                {liveCount > 0 && <span className="user-dropdown-badge">{liveCount}</span>}
+              </Link>
               <Link
                 to={venuePath(slug, '/account/payment')}
                 role="menuitem"

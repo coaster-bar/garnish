@@ -6,6 +6,7 @@ import { Menu } from './routes/patron/Menu'
 import { Cart } from './routes/patron/Cart'
 import { Checkout } from './routes/patron/Checkout'
 import { OrderStatus } from './routes/patron/OrderStatus'
+import { AccountOrders } from './routes/patron/account/Orders'
 import { AccountPayment } from './routes/patron/account/Payment'
 import { AdminVenuePicker } from './routes/admin/VenuePicker'
 import { AdminLogin } from './routes/admin/Login'
@@ -48,6 +49,14 @@ export function App() {
       <Route path="/v/:slug/order/checkout" element={<Checkout />} />
       {/* Account settings need a real session — unlike the menu, there is
           nothing here to show a stranger. */}
+      <Route
+        path="/v/:slug/account/orders"
+        element={
+          <RequirePatron>
+            <AccountOrders />
+          </RequirePatron>
+        }
+      />
       <Route
         path="/v/:slug/account/payment"
         element={

@@ -8,7 +8,7 @@ import type { OrderOut } from '../../lib/types'
 const POLL_MS = 3000
 // `uncollected` is terminal for polling purposes only — nothing further will
 // change without staff action, so there's no point holding the connection open.
-const TERMINAL_STATUSES = new Set(['completed', 'uncollected', 'voided', 'refunded'])
+const TERMINAL_STATUSES = new Set(['completed', 'uncollected', 'voided'])
 
 export function OrderStatus() {
   const { orderId } = useParams()

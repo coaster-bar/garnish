@@ -3,6 +3,7 @@ import type {
   CheckoutLookup,
   Menu,
   OrderOut,
+  OrderSummary,
   PatronMe,
   StaffOut,
   VenuePublic,
@@ -139,6 +140,9 @@ export const api = {
       }),
     }),
   getOrder: (orderId: string) => patronRequest<OrderOut>(`/patron/orders/${orderId}`),
+  /** This patron's orders across every venue, newest first. */
+  listMyOrders: (scope: 'live' | 'past' | 'all') =>
+    patronRequest<OrderSummary[]>(`/patron/orders?scope=${scope}`),
 
   listStaff: (slug: string) => publicRequest<StaffOut[]>(`/admin/venues/${slug}/staff`),
   tabletLogin: (slug: string, staffId: string, pin: string) =>

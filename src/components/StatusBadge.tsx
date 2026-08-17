@@ -12,8 +12,11 @@ const LABELS: Record<OrderStatusValue, string> = {
   ready: 'Ready',
   completed: 'Picked up',
   uncollected: 'Not collected',
+  // An item was 86'd and the patron has been asked whether to go ahead with
+  // the rest. Nothing moves until they answer, so the label says who is being
+  // waited on rather than describing the drink.
+  awaiting_reconfirm: 'Needs your reply',
   voided: 'Voided',
-  refunded: 'Refunded',
 }
 
 export function StatusBadge({ status }: { status: OrderStatusValue }) {

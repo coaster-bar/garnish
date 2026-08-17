@@ -556,6 +556,33 @@ input {
   color: var(--danger);
 }
 
+/* The order list shows every status, which is how these turned up unstyled —
+   until now nothing rendered a badge for a status the queue screen filters
+   out. An unstyled badge is bare text where a pill belongs. */
+
+/* Nothing is owed to anyone yet. */
+.status-pending_confirm {
+  background: var(--surface-2);
+  color: var(--text-dim);
+}
+
+/* Money is held and the bar is working. Same family as `confirmed` because to
+   a patron they mean the same thing: it's happening. */
+.status-authorized,
+.status-making {
+  background: rgba(242, 166, 64, 0.15);
+  color: var(--accent);
+}
+
+/* Both of these are unresolved rather than finished, and both are waiting on a
+   person — one on the patron, one on the bar. They get the alarming colour
+   because that is exactly what they are. */
+.status-awaiting_reconfirm,
+.status-uncollected {
+  background: rgba(226, 87, 76, 0.15);
+  color: var(--danger);
+}
+
 .auth-copy {
   color: var(--text-dim);
   font-size: 0.9rem;
@@ -995,4 +1022,123 @@ input {
 
 .pay-with .link-button {
   padding: 0;
+}
+
+/* ── Order history ───────────────────────────────────────────────────────
+   Opens on the order you're waiting on; the filters are for the other times. */
+
+.section-chip-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* The order in progress, pulled out and shown whole. Making someone find it
+   in a list is making them work for the one thing they came for. */
+.order-featured {
+  display: block;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 20px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.order-featured-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.order-featured-venue {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  margin: 0 0 10px;
+}
+
+.order-featured-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.order-featured-foot .lookup-note {
+  margin: 0;
+  font-weight: 400;
+}
+
+.order-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.order-history li + li {
+  border-top: 1px solid var(--border);
+}
+
+.order-history-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 2px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.order-history-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.order-history-venue {
+  font-weight: 600;
+}
+
+.order-history-items {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+  /* One line. A four-drink round must not push the next row off the screen. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-history-main .lookup-note {
+  margin: 0;
+}
+
+.order-history-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.order-history-total {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Count of orders still going, on the account icon's menu. */
+.user-dropdown-badge {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
 }
