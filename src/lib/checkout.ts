@@ -12,7 +12,10 @@ import type { TipMode } from './tipMath'
 // lib/payments.ts, so a raw PAN never lands in browser storage. Deliberate —
 // see the note at the top of that file.
 
-const KEY = 'coaster-pending-checkout'
+// Keyed by venue, for the same reason the cart is (see lib/cart.ts): the tip
+// carried in here was chosen against one venue's default gratuity and preset
+// list, so it must not be inherited by the next bar's checkout screen.
+const key = (slug: string) => `coaster-pending-checkout:${slug}`
 
 export type PendingCheckout = {
   tipMode: TipMode
@@ -22,30 +25,30 @@ export type PendingCheckout = {
   paymentToken?: string
 }
 
-export function getPendingCheckout(): PendingCheckout | null {
-  const raw = sessionStorage.getItem(KEY)
+export function getPendingCheckout(slug: string): PendingCheckout | null {
+  const raw = sessionStorage.getItem(key(slug))
   if (!raw) return null
   try {
     return JSON.parse(raw) as PendingCheckout
   } catch {
     // Corrupt or half-written — treat as absent rather than crashing checkout.
-    sessionStorage.removeItem(KEY)
+    sessionStorage.removeItem(key(slug))
     return null
   }
 }
 
-export function setPendingCheckout(pending: PendingCheckout): void {
-  sessionStorage.setItem(KEY, JSON.stringify(pending))
+export function setPendingCheckout(slug: string, pending: PendingCheckout): void {
+  sessionStorage.setItem(key(slug), JSON.stringify(pending))
 }
 
-export function mergePendingCheckout(patch: Partial<PendingCheckout>): PendingCheckout {
-  const next = { ...(getPendingCheckout() ?? { tipMode: 'default' as TipMode }), ...patch }
-  setPendingCheckout(next)
+export function mergePendingCheckout(slug: string, patch: Partial<PendingCheckout>): PendingCheckout {
+  const next = { ...(getPendingCheckout(slug) ?? { tipMode: 'default' as TipMode }), ...patch }
+  setPendingCheckout(slug, next)
   return next
 }
 
-export function clearPendingCheckout(): void {
-  sessionStorage.removeItem(KEY)
+export function clearPendingCheckout(slug: string): void {
+  sessionStorage.removeItem(key(slug))
 }
 
 /** Everything needed to finish the order without asking the patron again. */

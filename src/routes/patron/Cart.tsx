@@ -5,20 +5,22 @@ import { api } from '../../lib/api-client'
 import { getCart } from '../../lib/cart'
 import { mergePendingCheckout } from '../../lib/checkout'
 import { computeTotalsPreview, type TipMode } from '../../lib/tipMath'
+import { useVenueSlug, venuePath } from '../../lib/venue'
 import type { MenuItem, VenuePublic } from '../../lib/types'
 
 export function Cart() {
   const navigate = useNavigate()
+  const slug = useVenueSlug()
   const [venue, setVenue] = useState<VenuePublic | null>(null)
   const [menu, setMenu] = useState<MenuItem[]>([])
-  const [cart] = useState(getCart())
+  const [cart] = useState(getCart(slug))
   const [tipMode, setTipMode] = useState<TipMode>('default')
   const [customTip, setCustomTip] = useState('')
 
   useEffect(() => {
-    api.getVenue().then(setVenue).catch(() => setVenue(null))
-    api.getMenu().then(setMenu).catch(() => setMenu([]))
-  }, [])
+    api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
+    api.getMenu(slug).then(setMenu).catch(() => setMenu([]))
+  }, [slug])
 
   const lines = cart
     .map((line) => ({ line, item: menu.find((m) => m.id === line.menuItemId) }))
@@ -38,8 +40,8 @@ export function Cart() {
   // The tip is chosen here, with the drinks, and carried to checkout — it is
   // part of composing the order, not part of paying for it.
   function toCheckout() {
-    mergePendingCheckout({ tipMode: tip.mode, tipValue: tip.value })
-    navigate('/order/checkout')
+    mergePendingCheckout(slug, { tipMode: tip.mode, tipValue: tip.value })
+    navigate(venuePath(slug, '/order/checkout'))
   }
 
   if (lines.length === 0) {

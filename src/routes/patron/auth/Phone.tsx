@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../../components/Layout'
 import { ApiError, api } from '../../../lib/api-client'
+import { useVenueSlug, venuePath } from '../../../lib/venue'
 
 export function Phone() {
   const navigate = useNavigate()
+  const slug = useVenueSlug()
   const [phone, setPhone] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -17,8 +19,8 @@ export function Phone() {
     setError(null)
     try {
       const e164 = `+1${digits}`
-      const { dev_code } = await api.requestOtp(e164)
-      navigate('/auth/verify', { state: { phone: e164, devCode: dev_code } })
+      const { dev_code } = await api.requestOtp(slug, e164)
+      navigate(venuePath(slug, '/auth/verify'), { state: { phone: e164, devCode: dev_code } })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong')
     } finally {

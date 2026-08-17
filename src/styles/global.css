@@ -658,3 +658,76 @@ input {
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+/* ── Venue index ─────────────────────────────────────────────────────────
+   The find-your-bar screen. Rows are large tap targets on purpose: this gets
+   used one-handed, in a dark room, by someone who is already out. */
+
+.index-head h1 {
+  margin: 8px 0 8px;
+  font-size: 1.75rem;
+}
+
+.venue-search {
+  display: block;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  padding: 14px 16px;
+  font-size: 1rem;
+  margin: 20px 0 8px;
+}
+
+.venue-search::placeholder {
+  color: var(--text-dim);
+}
+
+.venue-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.venue-row + .venue-row {
+  border-top: 1px solid var(--border);
+}
+
+.venue-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 16px 4px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.venue-name {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.venue-address {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+/* A venue that isn't taking web orders is still listed — so a patron searching
+   for it learns that, rather than concluding the bar isn't on Coaster — but it
+   isn't a link, because there is nothing to walk into. */
+.venue-row-closed .venue-link {
+  cursor: default;
+}
+
+.venue-row-closed .venue-name,
+.venue-row-closed .venue-address {
+  opacity: 0.5;
+}
+
+.venue-flag {
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--danger);
+}

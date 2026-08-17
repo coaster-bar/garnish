@@ -14,6 +14,7 @@ import { formatPhone } from '../../lib/format'
 import { CardError, expiryValid, formatExpiryInput, luhnValid, tokenizeCard } from '../../lib/payments'
 import { normalizeUsPhone } from '../../lib/phone'
 import { computeTotalsPreview } from '../../lib/tipMath'
+import { useVenueSlug, venuePath } from '../../lib/venue'
 import type { MenuItem, VenuePublic } from '../../lib/types'
 
 // The one screen where a patron is asked for anything.
@@ -39,11 +40,12 @@ const FIELD_ORDER: FieldName[] = ['phone', 'dob', 'card', 'expiry', 'cvc', 'cons
 
 export function Checkout() {
   const navigate = useNavigate()
+  const slug = useVenueSlug()
   const [phase, setPhase] = useState<Phase>('loading')
   const [venue, setVenue] = useState<VenuePublic | null>(null)
   const [menu, setMenu] = useState<MenuItem[]>([])
-  const [cart] = useState(getCart())
-  const [pending] = useState(getPendingCheckout())
+  const [cart] = useState(getCart(slug))
+  const [pending] = useState(getPendingCheckout(slug))
 
   const [phone, setPhone] = useState('')
   const [dob, setDob] = useState('')
@@ -58,9 +60,9 @@ export function Checkout() {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({})
 
   useEffect(() => {
-    api.getVenue().then(setVenue).catch(() => setVenue(null))
-    api.getMenu().then(setMenu).catch(() => setMenu([]))
-  }, [])
+    api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
+    api.getMenu(slug).then(setMenu).catch(() => setMenu([]))
+  }, [slug])
 
   const lines = useMemo(
     () =>
@@ -83,29 +85,30 @@ export function Checkout() {
     setBusy(true)
     setError(null)
     try {
-      const stash = getPendingCheckout()
+      const stash = getPendingCheckout(slug)
       // Only sent for a patron who hasn't supplied them before; the backend
       // is the authority on whether they're already on file.
       const me = await api.getMe()
-      if (!me.dob && stash?.dob) await api.submitDob(stash.dob)
+      if (!me.dob && stash?.dob) await api.submitDob(slug, stash.dob)
       if (!me.has_payment_method && stash?.paymentToken) {
         await api.savePaymentMethod(stash.paymentToken)
       }
 
       const order = await api.createOrder(
-        getCart().map((line) => ({ menu_item_id: line.menuItemId, quantity: line.quantity })),
+        slug,
+        getCart(slug).map((line) => ({ menu_item_id: line.menuItemId, quantity: line.quantity })),
         stash?.tipMode ?? 'default',
         stash?.tipValue,
       )
-      clearCart()
-      clearPendingCheckout()
-      navigate(`/order/status/${order.id}`, { replace: true })
+      clearCart(slug)
+      clearPendingCheckout(slug)
+      navigate(venuePath(slug, `/order/status/${order.id}`), { replace: true })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong')
       setBusy(false)
       setPhase('returning')
     }
-  }, [navigate])
+  }, [navigate, slug])
 
   // Decide which phase to open in. Coming back from OTP verification with a
   // token and a full stash means finish the job without asking again.
@@ -121,7 +124,7 @@ export function Checkout() {
       .then((me) => {
         if (cancelled) return
         setKnownPhone(me.phone)
-        if (isReadyToPlace(getPendingCheckout()) || (me.dob && me.has_payment_method)) {
+        if (isReadyToPlace(getPendingCheckout(slug)) || (me.dob && me.has_payment_method)) {
           setPhase('placing')
         } else {
           setPhase('collect')
@@ -131,7 +134,7 @@ export function Checkout() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [slug])
 
   useEffect(() => {
     if (phase === 'placing' && !busy) placeOrder()
@@ -198,10 +201,12 @@ export function Checkout() {
       // Card goes to the provider first; only the token is ever stored.
       const paymentToken = await tokenizeCard({ number: cardNumber, expiry, cvc })
       const e164 = normalizeUsPhone(phone)!
-      mergePendingCheckout({ phone: e164, dob, paymentToken })
+      mergePendingCheckout(slug, { phone: e164, dob, paymentToken })
 
-      const { dev_code } = await api.requestOtp(e164)
-      navigate('/auth/verify', { state: { phone: e164, devCode: dev_code, returnTo: '/order/checkout' } })
+      const { dev_code } = await api.requestOtp(slug, e164)
+      navigate(venuePath(slug, '/auth/verify'), {
+        state: { phone: e164, devCode: dev_code, returnTo: venuePath(slug, '/order/checkout') },
+      })
     } catch (err) {
       if (err instanceof CardError) setError(err.message)
       else setError(err instanceof ApiError ? err.message : 'Something went wrong')

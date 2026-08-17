@@ -1,5 +1,13 @@
 // Mirrors backend/app/schemas/*.py response shapes.
 
+/** A row in the venue index. Smaller than VenuePublic on purpose. */
+export type VenueSummary = {
+  name: string
+  slug: string
+  address: string | null
+  web_ordering_enabled: boolean
+}
+
 export type VenuePublic = {
   name: string
   slug: string

@@ -3,20 +3,27 @@ import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, api, STAFF_TOKEN_KEY } from '../../lib/api-client'
-import type { AdminOrderOut } from '../../lib/types'
+import { adminPath, useVenueSlug } from '../../lib/venue'
+import type { AdminOrderOut, VenuePublic } from '../../lib/types'
 
 const POLL_MS = 3000
 
 export function AdminQueue() {
   const navigate = useNavigate()
+  const slug = useVenueSlug()
   const [orders, setOrders] = useState<AdminOrderOut[]>([])
   const [ready, setReady] = useState(false)
   const [codeInputs, setCodeInputs] = useState<Record<string, string>>({})
   const [bindErrors, setBindErrors] = useState<Record<string, string>>({})
+  const [venue, setVenue] = useState<VenuePublic | null>(null)
+
+  useEffect(() => {
+    api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
+  }, [slug])
 
   useEffect(() => {
     if (!localStorage.getItem(STAFF_TOKEN_KEY)) {
-      navigate('/admin')
+      navigate(adminPath(slug))
       return
     }
 
@@ -25,13 +32,13 @@ export function AdminQueue() {
 
     async function poll() {
       try {
-        const result = await api.listOrders()
+        const result = await api.listOrders(slug)
         if (cancelled) return
         setOrders(result)
         setReady(true)
         timer = setTimeout(poll, POLL_MS)
       } catch {
-        if (!cancelled) navigate('/admin')
+        if (!cancelled) navigate(adminPath(slug))
       }
     }
 
@@ -40,10 +47,12 @@ export function AdminQueue() {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [navigate])
+  }, [navigate, slug])
 
   function logout() {
     localStorage.removeItem(STAFF_TOKEN_KEY)
+    // To the picker, not this venue's PIN pad — logging out of a tablet is
+    // also how you move it to another bar.
     navigate('/admin')
   }
 
@@ -52,9 +61,9 @@ export function AdminQueue() {
     if (!code) return
     setBindErrors((prev) => ({ ...prev, [orderId]: '' }))
     try {
-      await api.bindOrder(orderId, code)
+      await api.bindOrder(slug, orderId, code)
       setCodeInputs((prev) => ({ ...prev, [orderId]: '' }))
-      setOrders(await api.listOrders())
+      setOrders(await api.listOrders(slug))
     } catch (err) {
       setBindErrors((prev) => ({
         ...prev,
@@ -64,13 +73,13 @@ export function AdminQueue() {
   }
 
   async function release(bindingId: string) {
-    await api.releaseBinding(bindingId)
-    setOrders(await api.listOrders())
+    await api.releaseBinding(slug, bindingId)
+    setOrders(await api.listOrders(slug))
   }
 
   async function voidOrder(orderId: string) {
-    await api.voidOrder(orderId, "86'd")
-    setOrders(await api.listOrders())
+    await api.voidOrder(slug, orderId, "86'd")
+    setOrders(await api.listOrders(slug))
   }
 
   if (!ready) return null
@@ -91,7 +100,7 @@ export function AdminQueue() {
   return (
     <Layout title="Order queue">
       <div className="topbar">
-        <span>Bar tablet</span>
+        <span>{venue?.name ?? 'Bar tablet'}</span>
         <button className="link-button" onClick={logout}>
           Log out
         </button>

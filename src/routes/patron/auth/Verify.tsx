@@ -5,6 +5,7 @@ import { NumericPad } from '../../../components/NumericPad'
 import { CodeDots } from '../../../components/CodeDots'
 import { api, PATRON_TOKEN_KEY } from '../../../lib/api-client'
 import { formatPhone } from '../../../lib/format'
+import { useVenueSlug, venuePath } from '../../../lib/venue'
 
 const CODE_LENGTH = 6
 const RESEND_COOLDOWN = 15
@@ -13,6 +14,7 @@ type LocationState = { phone: string; devCode: string | null; returnTo?: string 
 
 export function Verify() {
   const navigate = useNavigate()
+  const slug = useVenueSlug()
   const location = useLocation()
   const state = location.state as LocationState
 
@@ -24,8 +26,8 @@ export function Verify() {
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN)
 
   useEffect(() => {
-    if (!phone) navigate('/auth')
-  }, [phone, navigate])
+    if (!phone) navigate(venuePath(slug, '/auth'))
+  }, [phone, navigate, slug])
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -41,13 +43,13 @@ export function Verify() {
     setCode(next)
     if (next.length === CODE_LENGTH) {
       try {
-        const result = await api.verifyOtp(phone!, next)
+        const result = await api.verifyOtp(slug, phone!, next)
         localStorage.setItem(PATRON_TOKEN_KEY, result.token)
         // Checkout sent us here mid-order and is holding the rest of the
         // patron's details — go back and let it finish rather than dropping
         // them into a profile flow they have already completed.
         if (returnTo) navigate(returnTo, { replace: true })
-        else navigate(result.profile_complete ? '/order' : '/order/cart')
+        else navigate(venuePath(slug, result.profile_complete ? '/order' : '/order/cart'))
       } catch {
         setError("That code didn't match.")
         setTimeout(() => setCode(''), 400)
@@ -57,7 +59,7 @@ export function Verify() {
 
   async function resend() {
     if (cooldown > 0) return
-    const { dev_code } = await api.requestOtp(phone!)
+    const { dev_code } = await api.requestOtp(slug, phone!)
     setDevCode(dev_code)
     setCode('')
     setError(null)

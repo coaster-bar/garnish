@@ -1,4 +1,3 @@
-import { VENUE_SLUG } from './venue'
 import type {
   AdminOrderOut,
   MenuItem,
@@ -6,6 +5,7 @@ import type {
   PatronMe,
   StaffOut,
   VenuePublic,
+  VenueSummary,
 } from './types'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
@@ -56,57 +56,79 @@ function staffRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 // One surface for every backend call the frontend makes — see docs/API.md
 // for the full route list this is a (partial, wired-so-far) client for.
+//
+// Every venue-scoped call takes `slug` as its first argument rather than
+// closing over a module constant. That constant was the reason the whole app
+// could only ever address one bar, and making the parameter explicit means a
+// screen cannot call the API without having established which venue it is on.
+//
+// Not venue-scoped, and deliberately so: getMe, savePaymentMethod, getOrder.
+// A patron is platform-global (DATA-MODEL.md §2) — one identity and one card
+// across every venue — and an order is addressed by its own id.
 export const api = {
-  getVenue: () => publicRequest<VenuePublic>(`/public/venues/${VENUE_SLUG}`),
-  getMenu: () => publicRequest<MenuItem[]>(`/public/venues/${VENUE_SLUG}/menu`),
+  /** The index. `q` is a substring match on name and address; omit for all. */
+  listVenues: (q?: string) =>
+    publicRequest<VenueSummary[]>(
+      `/public/venues${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`,
+    ),
 
-  requestOtp: (phone: string) =>
-    publicRequest<{ dev_code: string | null }>(`/public/venues/${VENUE_SLUG}/auth/request-otp`, {
+  getVenue: (slug: string) => publicRequest<VenuePublic>(`/public/venues/${slug}`),
+  getMenu: (slug: string) => publicRequest<MenuItem[]>(`/public/venues/${slug}/menu`),
+
+  requestOtp: (slug: string, phone: string) =>
+    publicRequest<{ dev_code: string | null }>(`/public/venues/${slug}/auth/request-otp`, {
       method: 'POST',
       body: JSON.stringify({ phone }),
     }),
-  verifyOtp: (phone: string, code: string) =>
+  verifyOtp: (slug: string, phone: string, code: string) =>
     publicRequest<{ token: string; profile_complete: boolean }>(
-      `/public/venues/${VENUE_SLUG}/auth/verify-otp`,
+      `/public/venues/${slug}/auth/verify-otp`,
       { method: 'POST', body: JSON.stringify({ phone, code }) },
     ),
 
   getMe: () => patronRequest<PatronMe>('/patron/me'),
-  submitDob: (dob: string) =>
+  submitDob: (slug: string, dob: string) =>
     patronRequest<PatronMe>('/patron/me/dob', {
       method: 'POST',
-      body: JSON.stringify({ dob, venue_slug: VENUE_SLUG }),
+      // The venue is sent even though the patron is global: the age gate is
+      // checked against the minimum of the venue they're standing in.
+      body: JSON.stringify({ dob, venue_slug: slug }),
     }),
   savePaymentMethod: (paymentMethodToken: string) =>
     patronRequest<PatronMe>('/patron/me/payment-method', {
       method: 'POST',
       body: JSON.stringify({ payment_method_token: paymentMethodToken }),
     }),
-  createOrder: (items: { menu_item_id: string; quantity: number }[], tipMode: string, tipValue?: number) =>
-    patronRequest<OrderOut>(`/patron/venues/${VENUE_SLUG}/orders`, {
+  createOrder: (
+    slug: string,
+    items: { menu_item_id: string; quantity: number }[],
+    tipMode: string,
+    tipValue?: number,
+  ) =>
+    patronRequest<OrderOut>(`/patron/venues/${slug}/orders`, {
       method: 'POST',
       body: JSON.stringify({ items, tip_mode: tipMode, tip_value: tipValue }),
     }),
   getOrder: (orderId: string) => patronRequest<OrderOut>(`/patron/orders/${orderId}`),
 
-  listStaff: () => publicRequest<StaffOut[]>(`/admin/venues/${VENUE_SLUG}/staff`),
-  tabletLogin: (staffId: string, pin: string) =>
-    publicRequest<{ token: string; staff_name: string }>(`/admin/venues/${VENUE_SLUG}/tablet/login`, {
+  listStaff: (slug: string) => publicRequest<StaffOut[]>(`/admin/venues/${slug}/staff`),
+  tabletLogin: (slug: string, staffId: string, pin: string) =>
+    publicRequest<{ token: string; staff_name: string }>(`/admin/venues/${slug}/tablet/login`, {
       method: 'POST',
       body: JSON.stringify({ staff_id: staffId, pin }),
     }),
-  listOrders: () => staffRequest<AdminOrderOut[]>(`/admin/venues/${VENUE_SLUG}/orders`),
-  bindOrder: (orderId: string, presentedToken: string) =>
-    staffRequest<{ binding_id: string; token_label: string }>(`/admin/venues/${VENUE_SLUG}/bind`, {
+  listOrders: (slug: string) => staffRequest<AdminOrderOut[]>(`/admin/venues/${slug}/orders`),
+  bindOrder: (slug: string, orderId: string, presentedToken: string) =>
+    staffRequest<{ binding_id: string; token_label: string }>(`/admin/venues/${slug}/bind`, {
       method: 'POST',
       body: JSON.stringify({ order_id: orderId, presented_token: presentedToken }),
     }),
-  releaseBinding: (bindingId: string) =>
-    staffRequest<{ status: string }>(`/admin/venues/${VENUE_SLUG}/bindings/${bindingId}/release`, {
+  releaseBinding: (slug: string, bindingId: string) =>
+    staffRequest<{ status: string }>(`/admin/venues/${slug}/bindings/${bindingId}/release`, {
       method: 'POST',
     }),
-  voidOrder: (orderId: string, reason: string) =>
-    staffRequest<{ status: string }>(`/admin/venues/${VENUE_SLUG}/orders/${orderId}/void`, {
+  voidOrder: (slug: string, orderId: string, reason: string) =>
+    staffRequest<{ status: string }>(`/admin/venues/${slug}/orders/${orderId}/void`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
     }),

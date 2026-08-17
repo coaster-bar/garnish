@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, PATRON_TOKEN_KEY } from '../lib/api-client'
+import { useVenueSlug, venuePath } from '../lib/venue'
 
 type Status = 'checking' | 'ready'
 
 export function RequirePatron({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
+  const slug = useVenueSlug()
   const [status, setStatus] = useState<Status>('checking')
 
   useEffect(() => {
@@ -14,7 +16,7 @@ export function RequirePatron({ children }: { children: ReactNode }) {
 
     async function check() {
       if (!localStorage.getItem(PATRON_TOKEN_KEY)) {
-        navigate('/auth')
+        navigate(venuePath(slug, '/auth'))
         return
       }
       try {
@@ -29,7 +31,7 @@ export function RequirePatron({ children }: { children: ReactNode }) {
       } catch {
         // Invalid/expired token, or the server's unreachable — either way,
         // back to the front of the auth flow.
-        if (!cancelled) navigate('/auth')
+        if (!cancelled) navigate(venuePath(slug, '/auth'))
       }
     }
 
@@ -37,7 +39,7 @@ export function RequirePatron({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [navigate])
+  }, [navigate, slug])
 
   if (status !== 'ready') return null
   return <>{children}</>

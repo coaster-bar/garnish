@@ -4,18 +4,20 @@ import { Layout } from '../../components/Layout'
 import { NumericPad } from '../../components/NumericPad'
 import { CodeDots } from '../../components/CodeDots'
 import { api, STAFF_TOKEN_KEY } from '../../lib/api-client'
+import { adminPath, useVenueSlug } from '../../lib/venue'
 import type { StaffOut } from '../../lib/types'
 
 export function AdminLogin() {
   const navigate = useNavigate()
+  const slug = useVenueSlug()
   const [staff, setStaff] = useState<StaffOut[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [pin, setPin] = useState('')
   const [error, setError] = useState(false)
 
   useEffect(() => {
-    api.listStaff().then(setStaff).catch(() => setStaff([]))
-  }, [])
+    api.listStaff(slug).then(setStaff).catch(() => setStaff([]))
+  }, [slug])
 
   async function press(digit: string) {
     setError(false)
@@ -23,9 +25,9 @@ export function AdminLogin() {
     setPin(next)
     if (next.length === 4 && selected) {
       try {
-        const result = await api.tabletLogin(selected, next)
+        const result = await api.tabletLogin(slug, selected, next)
         localStorage.setItem(STAFF_TOKEN_KEY, result.token)
-        navigate('/admin/queue')
+        navigate(adminPath(slug, '/queue'))
       } catch {
         setError(true)
         setTimeout(() => setPin(''), 400)

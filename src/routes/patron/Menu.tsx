@@ -4,18 +4,22 @@ import { Layout } from '../../components/Layout'
 import { api, PATRON_TOKEN_KEY } from '../../lib/api-client'
 import { addToCart, getCart, removeFromCart, type CartLine } from '../../lib/cart'
 import { formatPhone } from '../../lib/format'
-import type { MenuItem, PatronMe } from '../../lib/types'
+import { useVenueSlug, venuePath } from '../../lib/venue'
+import type { MenuItem, PatronMe, VenuePublic } from '../../lib/types'
 
 export function Menu() {
   const navigate = useNavigate()
+  const slug = useVenueSlug()
   const [menu, setMenu] = useState<MenuItem[]>([])
-  const [cart, setCart] = useState<CartLine[]>(getCart())
+  const [cart, setCart] = useState<CartLine[]>(getCart(slug))
   const [patron, setPatron] = useState<PatronMe | null>(null)
+  const [venue, setVenue] = useState<VenuePublic | null>(null)
 
   useEffect(() => {
-    api.getMenu().then(setMenu).catch(() => setMenu([]))
+    api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
+    api.getMenu(slug).then(setMenu).catch(() => setMenu([]))
     api.getMe().then(setPatron).catch(() => setPatron(null))
-  }, [])
+  }, [slug])
 
   const cartCount = cart.reduce((n, l) => n + l.quantity, 0)
   const subtotalCents = cart.reduce((sum, l) => {
@@ -25,11 +29,13 @@ export function Menu() {
 
   function logout() {
     localStorage.removeItem(PATRON_TOKEN_KEY)
-    navigate('/')
+    // Back to this venue's landing, not the index — they're still standing in
+    // the bar, they just aren't signed in any more.
+    navigate(venuePath(slug))
   }
 
   return (
-    <Layout title="Menu">
+    <Layout title={venue?.name ?? 'Menu'}>
       <div className="topbar">
         <span>{patron ? formatPhone(patron.phone) : ''}</span>
         <button className="link-button" onClick={logout}>
@@ -51,14 +57,14 @@ export function Menu() {
                 <span className="menu-price">${(item.price_cents / 100).toFixed(2)}</span>
                 <div className="stepper">
                   <button
-                    onClick={() => setCart(removeFromCart(item.id))}
+                    onClick={() => setCart(removeFromCart(slug, item.id))}
                     disabled={qty === 0}
                     aria-label={`Remove ${item.name}`}
                   >
                     −
                   </button>
                   <span>{qty}</span>
-                  <button onClick={() => setCart(addToCart(item.id))} aria-label={`Add ${item.name}`}>
+                  <button onClick={() => setCart(addToCart(slug, item.id))} aria-label={`Add ${item.name}`}>
                     +
                   </button>
                 </div>
@@ -73,7 +79,7 @@ export function Menu() {
           <span>
             {cartCount} item{cartCount > 1 ? 's' : ''} · ${(subtotalCents / 100).toFixed(2)}
           </span>
-          <Link to="/order/cart" className="btn btn-primary">
+          <Link to={venuePath(slug, '/order/cart')} className="btn btn-primary">
             View cart
           </Link>
         </div>

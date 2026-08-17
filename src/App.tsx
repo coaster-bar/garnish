@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
+import { VenueIndex } from './routes/Index'
 import { Landing } from './routes/patron/Landing'
 import { Phone } from './routes/patron/auth/Phone'
 import { Verify } from './routes/patron/auth/Verify'
@@ -6,33 +7,53 @@ import { Menu } from './routes/patron/Menu'
 import { Cart } from './routes/patron/Cart'
 import { Checkout } from './routes/patron/Checkout'
 import { OrderStatus } from './routes/patron/OrderStatus'
+import { AdminVenuePicker } from './routes/admin/VenuePicker'
 import { AdminLogin } from './routes/admin/Login'
 import { AdminQueue } from './routes/admin/Queue'
 import { RequirePatron } from './components/RequirePatron'
 
+// Two roots, and the venue lives in the path under both.
+//
+//   /            find a bar
+//   /v/{slug}/…  everything a patron does, at one venue
+//   /admin       pick a venue
+//   /admin/{slug}/…  that venue's tablet
+//
+// The slug in the URL is what makes a QR code work: a coaster prints
+// /v/the-alley and the patron lands inside that venue with no index in
+// between. It also means a screen can never be ambiguous about which bar it
+// is showing, which the old single hardcoded venue quietly was.
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
-      <Route path="/auth" element={<Phone />} />
-      <Route path="/auth/verify" element={<Verify />} />
+      <Route path="/" element={<VenueIndex />} />
+
+      <Route path="/v/:slug" element={<Landing />} />
+      <Route path="/v/:slug/auth" element={<Phone />} />
+      <Route path="/v/:slug/auth/verify" element={<Verify />} />
       {/* Menu and cart are deliberately open. A patron commits to a drink
           before being asked for anything — spec §12.9's adoption floor is lost
           at the moment a stranger in a loud room is asked for a phone number
           and a card before they have chosen anything. */}
-      <Route path="/order" element={<Menu />} />
-      <Route path="/order/cart" element={<Cart />} />
-      <Route path="/order/checkout" element={<Checkout />} />
+      <Route path="/v/:slug/order" element={<Menu />} />
+      <Route path="/v/:slug/order/cart" element={<Cart />} />
+      <Route path="/v/:slug/order/checkout" element={<Checkout />} />
       <Route
-        path="/order/status/:orderId"
+        path="/v/:slug/order/status/:orderId"
         element={
           <RequirePatron>
             <OrderStatus />
           </RequirePatron>
         }
       />
-      <Route path="/admin" element={<AdminLogin />} />
-      <Route path="/admin/queue" element={<AdminQueue />} />
+
+      <Route path="/admin" element={<AdminVenuePicker />} />
+      <Route path="/admin/:slug" element={<AdminLogin />} />
+      <Route path="/admin/:slug/queue" element={<AdminQueue />} />
+
+      {/* Anything else — including the pre-index /order and /auth links that
+          may be sitting in someone's history — goes to the index, which is
+          the one screen that can always orient a patron. */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
