@@ -1,14 +1,28 @@
 :root {
-  --bg: #0f1115;
-  --surface: #1a1d24;
-  --surface-2: #23272f;
-  --border: #2e333d;
-  --text: #f2f2f0;
-  --text-dim: #9aa0ab;
-  --accent: #f2a640;
-  --accent-text: #1a1206;
+  /* Blue hour. A cool, blue-biased near-black rather than a neutral one, with
+     a periwinkle accent — chosen partly because it leaves green and red
+     entirely to the status pills. Accent, success and danger sit side by side
+     on the queue and the order list, so an accent anywhere near either of
+     them costs the badges their meaning. */
+  --bg: #0e1116;
+  --surface: #171b23;
+  --surface-2: #202631;
+  --border: #2b3340;
+  --text: #eef1f6;
+  --text-dim: #929cad;
+  --accent: #7c8cff;
+  --accent-text: #0b0e1a;
   --danger: #e2574c;
   --success: #4caf7d;
+
+  /* Tinted backgrounds for the status pills, derived rather than written out.
+     These used to be hand-typed rgba() copies of the three colours above,
+     which meant changing the palette meant finding every literal — and the
+     one that got missed would be a pill still wearing the old scheme. */
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --success-soft: color-mix(in srgb, var(--success) 16%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
+
   --radius: 14px;
 }
 
@@ -537,12 +551,12 @@ input {
 }
 
 .status-confirmed {
-  background: rgba(242, 166, 64, 0.15);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
 .status-ready {
-  background: rgba(76, 175, 125, 0.15);
+  background: var(--success-soft);
   color: var(--success);
 }
 
@@ -552,7 +566,7 @@ input {
 }
 
 .status-voided {
-  background: rgba(226, 87, 76, 0.15);
+  background: var(--danger-soft);
   color: var(--danger);
 }
 
@@ -570,7 +584,7 @@ input {
    a patron they mean the same thing: it's happening. */
 .status-authorized,
 .status-making {
-  background: rgba(242, 166, 64, 0.15);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
@@ -579,7 +593,7 @@ input {
    because that is exactly what they are. */
 .status-awaiting_reconfirm,
 .status-uncollected {
-  background: rgba(226, 87, 76, 0.15);
+  background: var(--danger-soft);
   color: var(--danger);
 }
 
@@ -661,7 +675,7 @@ input {
    the patron needs to see which input the message is about. */
 .auth-input-invalid,
 .consent-row-invalid {
-  outline: 2px solid #c0392b;
+  outline: 2px solid var(--danger);
   outline-offset: 2px;
   border-radius: 4px;
 }
