@@ -924,3 +924,13 @@ input {
 .header-link:hover {
   color: var(--text);
 }
+
+/* Resend and "wrong number?" share a row: they are the two ways out of a code
+   that hasn't arrived, and separating them buries the one that fixes a typo. */
+.verify-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 12px;
+}
