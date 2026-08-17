@@ -75,6 +75,10 @@ export const api = {
   getVenue: (slug: string) => publicRequest<VenuePublic>(`/public/venues/${slug}`),
   getMenu: (slug: string) => publicRequest<Menu>(`/public/venues/${slug}/menu`),
 
+  // dev_code is still returned by the backend (its tests read it, and the
+  // console SMS provider logs the real message) but no screen shows it: under
+  // DEV_AUTH_BYPASS any six digits verify, so printing one particular code
+  // implied a precision that wasn't there.
   requestOtp: (slug: string, phone: string) =>
     publicRequest<{ dev_code: string | null }>(`/public/venues/${slug}/auth/request-otp`, {
       method: 'POST',

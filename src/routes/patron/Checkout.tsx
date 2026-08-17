@@ -203,15 +203,37 @@ export function Checkout() {
       const e164 = normalizeUsPhone(phone)!
       mergePendingCheckout(slug, { phone: e164, dob, paymentToken })
 
-      const { dev_code } = await api.requestOtp(slug, e164)
+      await api.requestOtp(slug, e164)
       navigate(venuePath(slug, '/auth/verify'), {
-        state: { phone: e164, devCode: dev_code, returnTo: venuePath(slug, '/order/checkout') },
+        state: { phone: e164, returnTo: venuePath(slug, '/order/checkout') },
       })
     } catch (err) {
       if (err instanceof CardError) setError(err.message)
       else setError(err instanceof ApiError ? err.message : 'Something went wrong')
       setBusy(false)
     }
+  }
+
+  /**
+   * Fill the whole form with a card the stub accepts.
+   *
+   * Dev builds only — `import.meta.env.DEV` is statically false in a
+   * production build, so both the button and this function are dropped by the
+   * bundler rather than shipped behind a runtime check.
+   *
+   * The values are real enough to exercise the real path: 4242… passes the
+   * Luhn check the stub actually runs, and the phone is in the 555-01xx range
+   * reserved for fiction, so nothing here can text a stranger.
+   */
+  function fillTestData() {
+    setPhone('(203) 555-0147')
+    setDob('1994-03-15')
+    setCardNumber('4242 4242 4242 4242')
+    setExpiry('12/34')
+    setCvc('123')
+    setConsent(true)
+    setFieldErrors({})
+    setError(null)
   }
 
   const inputClass = (field: FieldName) => `auth-input ${fieldErrors[field] ? 'auth-input-invalid' : ''}`
@@ -270,6 +292,12 @@ export function Checkout() {
         <p className="auth-copy">Ordering as {formatPhone(knownPhone)}.</p>
       ) : (
         <>
+          {import.meta.env.DEV && (
+            <button type="button" className="dev-fill" onClick={fillTestData}>
+              Fill test data <span>— dev only, no real charge</span>
+            </button>
+          )}
+
           <p className="eyebrow">Your details</p>
           <input
             id="field-phone"
@@ -305,13 +333,6 @@ export function Checkout() {
           <FieldError field="dob" />
 
           <p className="eyebrow">Card</p>
-          {import.meta.env.DEV && (
-            <div className="dev-hint">
-              Dev — no real charge. Use <strong>4242 4242 4242 4242</strong>, any future expiry, any
-              CVC. The stub still runs a real Luhn check, so made-up numbers are rejected exactly as
-              a live provider would reject them.
-            </div>
-          )}
           <input
             id="field-card"
             className={inputClass('card')}

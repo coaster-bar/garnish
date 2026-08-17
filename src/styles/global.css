@@ -596,21 +596,6 @@ input {
   flex: 1;
 }
 
-.dev-hint {
-  background: var(--surface-2);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius);
-  padding: 10px 14px;
-  font-size: 0.8rem;
-  color: var(--text-dim);
-  margin-bottom: 20px;
-}
-
-.dev-hint strong {
-  color: var(--accent);
-  letter-spacing: 0.05em;
-}
-
 .field-error {
   color: var(--danger);
   font-size: 0.85rem;
@@ -788,4 +773,149 @@ input {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-dim);
+}
+
+/* ── Account menu ────────────────────────────────────────────────────────
+   Signing out used to be a row above the drinks, so it existed only on the
+   menu screen. It belongs in the corner, where people look for their account. */
+
+.user-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.user-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+/* A signed-in patron gets the accent ring — the difference between "you have
+   an account here" and "you don't" is worth seeing without opening anything. */
+.user-button-known {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.user-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 216px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  z-index: 20;
+}
+
+.user-dropdown-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.user-dropdown-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.user-dropdown-phone {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.user-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  background: none;
+  border: 0;
+  text-align: left;
+  font-size: 0.95rem;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.user-dropdown-item:hover {
+  background: var(--surface-2);
+}
+
+.user-dropdown-note {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+/* ── Account: payment ─────────────────────────────────────────────────── */
+
+.account-status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.account-status-label {
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.account-status-yes {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.account-status-no {
+  color: var(--text-dim);
+}
+
+.save-confirm {
+  color: var(--success);
+  font-size: 0.9rem;
+  margin: 8px 0;
+}
+
+/* Dev-only shortcut, styled to look like the scaffolding it is — a dashed
+   outline so nobody mistakes it for a control that ships. Dropped from
+   production builds entirely, not hidden at runtime. */
+.dev-fill {
+  display: block;
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  margin-bottom: 16px;
+  cursor: pointer;
+}
+
+.dev-fill span {
+  opacity: 0.7;
+}
+
+.dev-fill:hover {
+  color: var(--text);
+  border-color: var(--text-dim);
 }

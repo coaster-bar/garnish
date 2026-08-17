@@ -19,8 +19,8 @@ export function Phone() {
     setError(null)
     try {
       const e164 = `+1${digits}`
-      const { dev_code } = await api.requestOtp(slug, e164)
-      navigate(venuePath(slug, '/auth/verify'), { state: { phone: e164, devCode: dev_code } })
+      await api.requestOtp(slug, e164)
+      navigate(venuePath(slug, '/auth/verify'), { state: { phone: e164 } })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong')
     } finally {

@@ -1,29 +1,25 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
-import { api, PATRON_TOKEN_KEY } from '../../lib/api-client'
+import { api } from '../../lib/api-client'
 import { addToCart, getCart, removeFromCart, type CartLine } from '../../lib/cart'
-import { formatPhone } from '../../lib/format'
 import { menuItemsById } from '../../lib/menu'
 import { useVenueSlug, venuePath } from '../../lib/venue'
-import type { Menu as MenuData, PatronMe, VenuePublic } from '../../lib/types'
+import type { Menu as MenuData, VenuePublic } from '../../lib/types'
 
 // Sections come from the server already ordered and labelled — the breakdown
 // is the venue's configuration, and "Most ordered" needs order history the
 // browser has no business querying. This screen only draws them.
 
 export function Menu() {
-  const navigate = useNavigate()
   const slug = useVenueSlug()
   const [menu, setMenu] = useState<MenuData | null>(null)
   const [cart, setCart] = useState<CartLine[]>(getCart(slug))
-  const [patron, setPatron] = useState<PatronMe | null>(null)
   const [venue, setVenue] = useState<VenuePublic | null>(null)
 
   useEffect(() => {
     api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
     api.getMenu(slug).then(setMenu).catch(() => setMenu(null))
-    api.getMe().then(setPatron).catch(() => setPatron(null))
   }, [slug])
 
   const sections = menu?.sections ?? []
@@ -37,13 +33,6 @@ export function Menu() {
     const item = byId.get(l.menuItemId)
     return sum + (item ? item.price_cents * l.quantity : 0)
   }, 0)
-
-  function logout() {
-    localStorage.removeItem(PATRON_TOKEN_KEY)
-    // Stay on the menu — they're still standing in the bar, they just aren't
-    // signed in any more, and checkout will ask again when it needs to.
-    navigate(venuePath(slug, '/order'), { replace: true })
-  }
 
   /**
    * Jump to a section.
@@ -60,15 +49,6 @@ export function Menu() {
 
   return (
     <Layout title={venue?.name ?? 'Menu'}>
-      <div className="topbar">
-        <span>{patron ? formatPhone(patron.phone) : ''}</span>
-        {patron && (
-          <button className="link-button" onClick={logout}>
-            Log out
-          </button>
-        )}
-      </div>
-
       {/* One row of chips, scrolled horizontally rather than wrapped: a menu
           with six sections must not push the first drink off the screen. */}
       {sections.length > 1 && (

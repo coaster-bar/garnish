@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
+import { UserMenu } from './UserMenu'
 import { adminPath, venuePath } from '../lib/venue'
 
 /**
@@ -22,6 +23,9 @@ function homeFor(pathname: string, slug: string | undefined): string {
 export function Layout({ children, title }: PropsWithChildren<{ title?: string }>) {
   const { pathname } = useLocation()
   const { slug } = useParams<{ slug: string }>()
+  // Patron screens only. A bartender's tablet is a shared device with a staff
+  // PIN session — a patron account menu there would be someone else's account.
+  const showAccount = !!slug && !pathname.startsWith('/admin')
 
   return (
     <div className="app-shell">
@@ -30,6 +34,7 @@ export function Layout({ children, title }: PropsWithChildren<{ title?: string }
           coaster
         </Link>
         {title && <span className="header-title">{title}</span>}
+        {showAccount && <UserMenu slug={slug} />}
       </header>
       <main className="app-main">{children}</main>
     </div>

@@ -10,7 +10,7 @@ import { useVenueSlug, venuePath } from '../../../lib/venue'
 const CODE_LENGTH = 6
 const RESEND_COOLDOWN = 15
 
-type LocationState = { phone: string; devCode: string | null; returnTo?: string } | undefined
+type LocationState = { phone: string; returnTo?: string } | undefined
 
 export function Verify() {
   const navigate = useNavigate()
@@ -20,7 +20,6 @@ export function Verify() {
 
   const [phone] = useState(state?.phone ?? null)
   const [returnTo] = useState(state?.returnTo ?? null)
-  const [devCode, setDevCode] = useState(state?.devCode ?? null)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN)
@@ -59,8 +58,7 @@ export function Verify() {
 
   async function resend() {
     if (cooldown > 0) return
-    const { dev_code } = await api.requestOtp(slug, phone!)
-    setDevCode(dev_code)
+    await api.requestOtp(slug, phone!)
     setCode('')
     setError(null)
     setCooldown(RESEND_COOLDOWN)
@@ -70,12 +68,6 @@ export function Verify() {
     <Layout title="Verify">
       <p className="eyebrow">Enter the code we texted to</p>
       <h1 className="auth-phone">{formatPhone(phone)}</h1>
-
-      {devCode && (
-        <div className="dev-hint">
-          Dev preview — no SMS actually sent. Code: <strong>{devCode}</strong>
-        </div>
-      )}
 
       <CodeDots length={CODE_LENGTH} filled={code.length} error={!!error} />
       {error && <p className="field-error">{error}</p>}
