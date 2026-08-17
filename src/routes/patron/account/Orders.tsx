@@ -21,10 +21,9 @@ const SCOPES: { value: Scope; label: string }[] = [
   { value: 'all', label: 'All' },
 ]
 
-// Still polling, for the same reason OrderStatus does: no push channel, and
-// SMS is the real-time path (spec §8). Slower here — this is a list someone
-// scrolls, not a screen they stand and watch.
-const POLL_MS = 10000
+// Same cadence as the order screen. A list that refreshes faster than the
+// detail it links to is a list that contradicts it.
+const POLL_MS = 30000
 
 export function AccountOrders() {
   const slug = useVenueSlug()

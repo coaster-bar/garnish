@@ -140,6 +140,9 @@ export const api = {
       }),
     }),
   getOrder: (orderId: string) => patronRequest<OrderOut>(`/patron/orders/${orderId}`),
+  /** Refuses with 409 and a patron-facing reason if it's too late. */
+  cancelOrder: (orderId: string) =>
+    patronRequest<OrderOut>(`/patron/orders/${orderId}/cancel`, { method: 'POST' }),
   /** This patron's orders across every venue, newest first. */
   listMyOrders: (scope: 'live' | 'past' | 'all') =>
     patronRequest<OrderSummary[]>(`/patron/orders?scope=${scope}`),

@@ -1182,3 +1182,58 @@ input {
   font-weight: 700;
   text-align: center;
 }
+
+/* ── Queue position and cancelling ──────────────────────────────────────── */
+
+/* The answer to the question someone opened this screen to ask, and the
+   reason it polls at all. */
+.queue-position {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 6px 0 0;
+}
+
+.cancel-link {
+  display: block;
+  margin: 28px auto 0;
+  color: var(--text-dim);
+}
+
+.cancel-confirm {
+  margin-top: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.cancel-confirm p {
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+}
+
+.cancel-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+/* Why there's no cancel button. Neutral rather than alarming — for a drink
+   already being made this is good news wearing an apology. */
+.cancel-blocked {
+  margin: 28px 0 0;
+  font-size: 0.9rem;
+  color: var(--text-dim);
+}
+
+/* The bar got there first, after the patron pressed. Same words, more weight:
+   this one answers an action they just took. */
+.cancel-refusal {
+  margin: 20px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.9rem;
+}

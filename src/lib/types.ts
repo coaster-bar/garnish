@@ -81,6 +81,11 @@ export type OrderOut = {
   total_cents: number
   items: OrderItemOut[]
   card_last4: string | null
+  /** Place in the venue's queue, 1 = next up. Null once it has left the queue. */
+  queue_position: number | null
+  can_cancel: boolean
+  /** Why not, in words meant for the patron. */
+  cancel_blocked_reason: string | null
   token_label: string | null
 }
 
