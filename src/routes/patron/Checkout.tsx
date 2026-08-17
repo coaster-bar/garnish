@@ -4,49 +4,50 @@ import { Layout } from '../../components/Layout'
 import { ApiError, api, PATRON_TOKEN_KEY } from '../../lib/api-client'
 import { dobProblem } from '../../lib/age'
 import { clearCart, getCart } from '../../lib/cart'
-import {
-  clearPendingCheckout,
-  getPendingCheckout,
-  isReadyToPlace,
-  mergePendingCheckout,
-} from '../../lib/checkout'
+import { clearPendingCheckout, getPendingCheckout, mergePendingCheckout } from '../../lib/checkout'
 import { formatPhone } from '../../lib/format'
+import { menuItemsById } from '../../lib/menu'
 import { CardError, expiryValid, formatExpiryInput, luhnValid, tokenizeCard } from '../../lib/payments'
 import { normalizeUsPhone } from '../../lib/phone'
 import { computeTotalsPreview } from '../../lib/tipMath'
 import { useVenueSlug, venuePath } from '../../lib/venue'
-import { menuItemsById } from '../../lib/menu'
-import type { Menu as MenuData, MenuItem, VenuePublic } from '../../lib/types'
+import type { Menu as MenuData, MenuItem, PatronMe, VenuePublic } from '../../lib/types'
 
-// The one screen where a patron is asked for anything.
+// Checkout, in two parts — and most people only ever see the first.
 //
-// Everything before this — landing, menu, cart — is open, because asking a
-// stranger in a loud room for a phone number and a card before they have even
-// chosen a drink is where adoption goes to die (spec §12.9). They commit to a
-// specific drink first; only then does the form appear.
+//   phone     who are you?  (skipped entirely when there's a live session)
+//   details   we don't know you yet: date of birth and a card
+//   confirm   we know you: here's the total, place it
 //
-// Three phases, and the patron sees at most two of them:
+// What decides between `details` and `confirm` is the OTP result, not a
+// lookup on the phone number as it's typed. A public "is this number
+// registered?" endpoint is a phone-number enumeration oracle — anyone could
+// test numbers against it, and there is no rate limiting in front of it yet.
+// Verification answers the same question authoritatively, and we were already
+// asking it, so the card step is gated on a fact rather than on a claim. The
+// patron sees exactly the promised behaviour either way: a returning drinker
+// enters a number and never sees a card field.
 //
-//   collect    first-timers: phone + date of birth + card, one screen
-//   verifying  handed off to /auth/verify for the OTP step, then back here
-//   placing    submit profile, save the card, create the order
+// The reordering has a second effect worth having. A card is now tokenized
+// only after someone has proven they hold the phone number; before, an
+// unverified visitor could push card details at the payment provider.
 //
-// A returning patron with a saved card skips straight to `placing` and just
-// confirms a total.
+// Everything before this screen — index, menu, cart — is open. A patron
+// commits to a drink before being asked for anything (spec §12.9).
 
-type Phase = 'loading' | 'collect' | 'placing' | 'returning'
-type FieldName = 'phone' | 'dob' | 'card' | 'expiry' | 'cvc' | 'consent'
-
-const FIELD_ORDER: FieldName[] = ['phone', 'dob', 'card', 'expiry', 'cvc', 'consent']
+type Phase = 'loading' | 'phone' | 'details' | 'confirm' | 'placing'
+type Field = 'phone' | 'dob' | 'card' | 'expiry' | 'cvc' | 'consent'
 
 export function Checkout() {
   const navigate = useNavigate()
   const slug = useVenueSlug()
+
   const [phase, setPhase] = useState<Phase>('loading')
   const [venue, setVenue] = useState<VenuePublic | null>(null)
   const [menu, setMenu] = useState<MenuData | null>(null)
   const [cart] = useState(getCart(slug))
   const [pending] = useState(getPendingCheckout(slug))
+  const [patron, setPatron] = useState<PatronMe | null>(null)
 
   const [phone, setPhone] = useState('')
   const [dob, setDob] = useState('')
@@ -55,10 +56,9 @@ export function Checkout() {
   const [cvc, setCvc] = useState('')
   const [consent, setConsent] = useState(false)
 
-  const [knownPhone, setKnownPhone] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({})
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({})
 
   useEffect(() => {
     api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
@@ -81,19 +81,14 @@ export function Checkout() {
       })
     : { subtotalCents, taxCents: 0, tipCents: 0, totalCents: subtotalCents }
 
+  const totalLabel = `$${(totals.totalCents / 100).toFixed(2)}`
+
   const placeOrder = useCallback(async () => {
     setBusy(true)
     setError(null)
+    setPhase('placing')
     try {
       const stash = getPendingCheckout(slug)
-      // Only sent for a patron who hasn't supplied them before; the backend
-      // is the authority on whether they're already on file.
-      const me = await api.getMe()
-      if (!me.dob && stash?.dob) await api.submitDob(slug, stash.dob)
-      if (!me.has_payment_method && stash?.paymentToken) {
-        await api.savePaymentMethod(stash.paymentToken)
-      }
-
       const order = await api.createOrder(
         slug,
         getCart(slug).map((line) => ({ menu_item_id: line.menuItemId, quantity: line.quantity })),
@@ -106,16 +101,15 @@ export function Checkout() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong')
       setBusy(false)
-      setPhase('returning')
+      setPhase('confirm')
     }
   }, [navigate, slug])
 
-  // Decide which phase to open in. Coming back from OTP verification with a
-  // token and a full stash means finish the job without asking again.
+  // Where to open. A live session skips the phone step entirely — there is
+  // nothing to verify about someone who is already signed in.
   useEffect(() => {
-    const signedIn = !!localStorage.getItem(PATRON_TOKEN_KEY)
-    if (!signedIn) {
-      setPhase('collect')
+    if (!localStorage.getItem(PATRON_TOKEN_KEY)) {
+      setPhase('phone')
       return
     }
     let cancelled = false
@@ -123,28 +117,35 @@ export function Checkout() {
       .getMe()
       .then((me) => {
         if (cancelled) return
-        setKnownPhone(me.phone)
-        if (isReadyToPlace(getPendingCheckout(slug)) || (me.dob && me.has_payment_method)) {
-          setPhase('placing')
+        setPatron(me)
+        if (!me.dob || !me.has_payment_method) {
+          setPhase('details')
+          return
+        }
+        if (getPendingCheckout(slug)?.awaitingVerification) {
+          // They verified as part of placing *this* order — carry straight on
+          // rather than making them tap a second confirmation.
+          mergePendingCheckout(slug, { awaitingVerification: false })
+          placeOrder()
         } else {
-          setPhase('collect')
+          // A signed-in patron who opened checkout cold gets a total and a
+          // button. Charging a card on arrival is not a thing to do quietly.
+          setPhase('confirm')
         }
       })
-      .catch(() => !cancelled && setPhase('collect'))
+      .catch(() => {
+        // Expired or invalid token — treat them as a new arrival.
+        if (!cancelled) setPhase('phone')
+      })
     return () => {
       cancelled = true
     }
-  }, [slug])
-
-  useEffect(() => {
-    if (phase === 'placing' && !busy) placeOrder()
-  }, [phase, busy, placeOrder])
+  }, [slug, placeOrder])
 
   // One validator per field, shared by blur and submit so the two can never
-  // disagree about what counts as valid. The backend re-checks all of it —
-  // this only buys immediate feedback (see api/patron.py).
-
-  function validateField(field: FieldName): string | undefined {
+  // disagree. The backend re-checks all of it — this only buys immediate
+  // feedback (see api/patron.py).
+  function validateField(field: Field): string | undefined {
     switch (field) {
       case 'phone':
         return normalizeUsPhone(phone) ? undefined : 'Enter a 10-digit US mobile number.'
@@ -154,9 +155,7 @@ export function Checkout() {
         // request is in flight.
         return dobProblem(dob, venue?.age_gate_minimum ?? 21)?.message
       case 'card':
-        return luhnValid(cardNumber.replace(/\D/g, ''))
-          ? undefined
-          : 'That card number doesn\u2019t look right.'
+        return luhnValid(cardNumber.replace(/\D/g, '')) ? undefined : 'That card number doesn’t look right.'
       case 'expiry':
         return expiryValid(expiry) ? undefined : 'Check the expiry date (MM/YY).'
       case 'cvc':
@@ -170,25 +169,58 @@ export function Checkout() {
    * Validate when the patron *leaves* a field — never while they are still
    * filling it in for the first time. "You must be 21" appearing after the
    * first digit of a birth year is noise, and it is exactly why
-   * validate-on-change feels hostile. Leaving the field is the signal that
-   * they consider it finished.
+   * validate-on-change feels hostile.
    */
-  function handleBlur(field: FieldName) {
+  function handleBlur(field: Field) {
     setFieldErrors((prev) => ({ ...prev, [field]: validateField(field) }))
   }
 
   /** Editing clears the complaint; it re-checks on the next blur. */
-  function clearFieldError(field: FieldName) {
+  function clearFieldError(field: Field) {
     setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev))
     setError(null)
   }
 
-  async function submit() {
+  /** Step one: prove the number is theirs. */
+  async function submitPhone() {
+    if (busy) return
+    const problem = validateField('phone')
+    if (problem) {
+      setFieldErrors({ phone: problem })
+      document.getElementById('field-phone')?.focus()
+      return
+    }
+
+    setBusy(true)
+    setError(null)
+    try {
+      const e164 = normalizeUsPhone(phone)!
+      // The flag is what tells us, on the way back, that this verification was
+      // part of placing this order.
+      mergePendingCheckout(slug, { awaitingVerification: true })
+      await api.requestOtp(slug, e164)
+      navigate(venuePath(slug, '/auth/verify'), {
+        state: { phone: e164, returnTo: venuePath(slug, '/order/checkout') },
+      })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong')
+      setBusy(false)
+    }
+  }
+
+  /** Step two, only for patrons we don't know yet. */
+  async function submitDetails() {
     if (busy) return
 
-    const problems: Partial<Record<FieldName, string>> = {}
-    for (const field of FIELD_ORDER) problems[field] = validateField(field)
-    const firstBad = FIELD_ORDER.find((field) => problems[field])
+    // Only what's actually missing. Someone whose card expired and who is
+    // adding a new one is not asked for their birthday again.
+    const needed: Field[] = []
+    if (!patron?.dob) needed.push('dob')
+    if (!patron?.has_payment_method) needed.push('card', 'expiry', 'cvc', 'consent')
+
+    const problems: Partial<Record<Field, string>> = {}
+    for (const field of needed) problems[field] = validateField(field)
+    const firstBad = needed.find((field) => problems[field])
     if (firstBad) {
       setFieldErrors(problems)
       document.getElementById(`field-${firstBad}`)?.focus()
@@ -198,46 +230,24 @@ export function Checkout() {
     setBusy(true)
     setError(null)
     try {
-      // Card goes to the provider first; only the token is ever stored.
-      const paymentToken = await tokenizeCard({ number: cardNumber, expiry, cvc })
-      const e164 = normalizeUsPhone(phone)!
-      mergePendingCheckout(slug, { phone: e164, dob, paymentToken })
-
-      await api.requestOtp(slug, e164)
-      navigate(venuePath(slug, '/auth/verify'), {
-        state: { phone: e164, returnTo: venuePath(slug, '/order/checkout') },
-      })
+      if (!patron?.dob) await api.submitDob(slug, dob)
+      if (!patron?.has_payment_method) {
+        // Card goes to the provider first; only the opaque token reaches our
+        // backend, and it is never parked in browser storage on the way.
+        await api.savePaymentMethod(await tokenizeCard({ number: cardNumber, expiry, cvc }))
+      }
+      mergePendingCheckout(slug, { awaitingVerification: false })
+      await placeOrder()
     } catch (err) {
       if (err instanceof CardError) setError(err.message)
       else setError(err instanceof ApiError ? err.message : 'Something went wrong')
       setBusy(false)
+      setPhase('details')
     }
   }
 
-  /**
-   * Fill the whole form with a card the stub accepts.
-   *
-   * Dev builds only — `import.meta.env.DEV` is statically false in a
-   * production build, so both the button and this function are dropped by the
-   * bundler rather than shipped behind a runtime check.
-   *
-   * The values are real enough to exercise the real path: 4242… passes the
-   * Luhn check the stub actually runs, and the phone is in the 555-01xx range
-   * reserved for fiction, so nothing here can text a stranger.
-   */
-  function fillTestData() {
-    setPhone('(203) 555-0147')
-    setDob('1994-03-15')
-    setCardNumber('4242 4242 4242 4242')
-    setExpiry('12/34')
-    setCvc('123')
-    setConsent(true)
-    setFieldErrors({})
-    setError(null)
-  }
-
-  const inputClass = (field: FieldName) => `auth-input ${fieldErrors[field] ? 'auth-input-invalid' : ''}`
-  const FieldError = ({ field }: { field: FieldName }) =>
+  const inputClass = (field: Field) => `auth-input ${fieldErrors[field] ? 'auth-input-invalid' : ''}`
+  const FieldError = ({ field }: { field: Field }) =>
     fieldErrors[field] ? <p className="field-error">{fieldErrors[field]}</p> : null
 
   if (lines.length === 0 && phase !== 'placing') {
@@ -251,7 +261,7 @@ export function Checkout() {
   if (phase === 'loading' || phase === 'placing') {
     return (
       <Layout title="Checkout">
-        <p className="empty-state">Placing your order…</p>
+        <p className="empty-state">{phase === 'placing' ? 'Placing your order…' : 'Loading…'}</p>
       </Layout>
     )
   }
@@ -284,21 +294,17 @@ export function Checkout() {
         </div>
         <div className="totals-final">
           <span>Total</span>
-          <span>${(totals.totalCents / 100).toFixed(2)}</span>
+          <span>{totalLabel}</span>
         </div>
       </div>
 
-      {phase === 'returning' && knownPhone ? (
-        <p className="auth-copy">Ordering as {formatPhone(knownPhone)}.</p>
-      ) : (
+      {phase === 'phone' && (
         <>
-          {import.meta.env.DEV && (
-            <button type="button" className="dev-fill" onClick={fillTestData}>
-              Fill test data <span>— dev only, no real charge</span>
-            </button>
-          )}
-
-          <p className="eyebrow">Your details</p>
+          <p className="eyebrow">Your number</p>
+          <p className="auth-copy">
+            We'll text you a code, then a message when your drink is ready. If you've ordered with
+            Coaster before, that's all we need.
+          </p>
           <input
             id="field-phone"
             className={inputClass('phone')}
@@ -315,102 +321,149 @@ export function Checkout() {
             autoFocus
           />
           <FieldError field="phone" />
-
-          <label className="field-label" htmlFor="field-dob">
-            Date of birth
-          </label>
-          <input
-            id="field-dob"
-            className={inputClass('dob')}
-            type="date"
-            value={dob}
-            onChange={(e) => {
-              setDob(e.target.value)
-              clearFieldError('dob')
-            }}
-            onBlur={() => handleBlur('dob')}
-          />
-          <FieldError field="dob" />
-
-          <p className="eyebrow">Card</p>
-          <input
-            id="field-card"
-            className={inputClass('card')}
-            inputMode="numeric"
-            autoComplete="cc-number"
-            placeholder="Card number"
-            value={cardNumber}
-            onChange={(e) => {
-              setCardNumber(e.target.value)
-              clearFieldError('card')
-            }}
-            onBlur={() => handleBlur('card')}
-          />
-          <FieldError field="card" />
-
-          <div className="auth-row">
-            <input
-              id="field-expiry"
-              className={inputClass('expiry')}
-              inputMode="numeric"
-              autoComplete="cc-exp"
-              placeholder="MM/YY"
-              maxLength={7}
-              value={expiry}
-              onChange={(e) => {
-                // The slash is inserted for the patron as they type; the
-                // previous value is passed so deletion doesn't fight them.
-                setExpiry(formatExpiryInput(e.target.value, expiry))
-                clearFieldError('expiry')
-              }}
-              onBlur={() => handleBlur('expiry')}
-            />
-            <input
-              id="field-cvc"
-              className={inputClass('cvc')}
-              inputMode="numeric"
-              autoComplete="cc-csc"
-              placeholder="CVC"
-              maxLength={4}
-              value={cvc}
-              onChange={(e) => {
-                setCvc(e.target.value)
-                clearFieldError('cvc')
-              }}
-              onBlur={() => handleBlur('cvc')}
-            />
-          </div>
-          <FieldError field="expiry" />
-          <FieldError field="cvc" />
-
-          <label className={`consent-row ${fieldErrors.consent ? 'consent-row-invalid' : ''}`}>
-            <input
-              id="field-consent"
-              type="checkbox"
-              checked={consent}
-              onChange={(e) => {
-                setConsent(e.target.checked)
-                clearFieldError('consent')
-              }}
-            />
-            <span>
-              I authorize Coaster to charge this card for orders I place by text or web, including future
-              off-session charges. Your card is charged when your drink is handed to you.
-            </span>
-          </label>
-          <FieldError field="consent" />
+          {import.meta.env.DEV && (
+            <button type="button" className="dev-fill" onClick={() => setPhone('(203) 555-0147')}>
+              Fill test number <span>— dev only</span>
+            </button>
+          )}
         </>
+      )}
+
+      {phase === 'details' && (
+        <>
+          <p className="eyebrow">One more step</p>
+          <p className="auth-copy">
+            {patron ? `Signed in as ${formatPhone(patron.phone)}. ` : ''}
+            We need this before your first drink — next time your number is enough.
+          </p>
+
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              className="dev-fill"
+              onClick={() => {
+                setDob('1994-03-15')
+                setCardNumber('4242 4242 4242 4242')
+                setExpiry('12/34')
+                setCvc('123')
+                setConsent(true)
+                setFieldErrors({})
+              }}
+            >
+              Fill test data <span>— dev only, no real charge</span>
+            </button>
+          )}
+
+          {!patron?.dob && (
+            <>
+              <label className="field-label" htmlFor="field-dob">
+                Date of birth
+              </label>
+              <input
+                id="field-dob"
+                className={inputClass('dob')}
+                type="date"
+                value={dob}
+                onChange={(e) => {
+                  setDob(e.target.value)
+                  clearFieldError('dob')
+                }}
+                onBlur={() => handleBlur('dob')}
+              />
+              <FieldError field="dob" />
+            </>
+          )}
+
+          {!patron?.has_payment_method && (
+            <>
+              <p className="eyebrow">Card</p>
+              <input
+                id="field-card"
+                className={inputClass('card')}
+                inputMode="numeric"
+                autoComplete="cc-number"
+                placeholder="Card number"
+                value={cardNumber}
+                onChange={(e) => {
+                  setCardNumber(e.target.value)
+                  clearFieldError('card')
+                }}
+                onBlur={() => handleBlur('card')}
+              />
+              <FieldError field="card" />
+
+              <div className="auth-row">
+                <input
+                  id="field-expiry"
+                  className={inputClass('expiry')}
+                  inputMode="numeric"
+                  autoComplete="cc-exp"
+                  placeholder="MM/YY"
+                  maxLength={7}
+                  value={expiry}
+                  onChange={(e) => {
+                    setExpiry(formatExpiryInput(e.target.value, expiry))
+                    clearFieldError('expiry')
+                  }}
+                  onBlur={() => handleBlur('expiry')}
+                />
+                <input
+                  id="field-cvc"
+                  className={inputClass('cvc')}
+                  inputMode="numeric"
+                  autoComplete="cc-csc"
+                  placeholder="CVC"
+                  maxLength={4}
+                  value={cvc}
+                  onChange={(e) => {
+                    setCvc(e.target.value)
+                    clearFieldError('cvc')
+                  }}
+                  onBlur={() => handleBlur('cvc')}
+                />
+              </div>
+              <FieldError field="expiry" />
+              <FieldError field="cvc" />
+
+              <label className={`consent-row ${fieldErrors.consent ? 'consent-row-invalid' : ''}`}>
+                <input
+                  id="field-consent"
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => {
+                    setConsent(e.target.checked)
+                    clearFieldError('consent')
+                  }}
+                />
+                <span>
+                  I authorize Coaster to charge this card for orders I place by text or web,
+                  including future off-session charges. Your card is charged when your drink is
+                  handed to you.
+                </span>
+              </label>
+              <FieldError field="consent" />
+            </>
+          )}
+        </>
+      )}
+
+      {phase === 'confirm' && patron && (
+        <p className="auth-copy">Ordering as {formatPhone(patron.phone)}, card on file.</p>
       )}
 
       {error && <p className="field-error">{error}</p>}
 
-      {phase === 'returning' ? (
-        <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={placeOrder}>
-          {busy ? 'Placing order…' : `Place order · $${(totals.totalCents / 100).toFixed(2)}`}
+      {phase === 'phone' ? (
+        <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={submitPhone}>
+          {busy ? 'Sending code…' : 'Continue'}
         </button>
       ) : (
-        <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={submit}>
-          {busy ? 'Checking card…' : `Continue · $${(totals.totalCents / 100).toFixed(2)}`}
+        <button
+          className="btn btn-primary btn-lg btn-block"
+          disabled={busy}
+          onClick={phase === 'details' ? submitDetails : placeOrder}
+        >
+          {busy ? 'Placing order…' : `Place order · ${totalLabel}`}
         </button>
       )}
     </Layout>
