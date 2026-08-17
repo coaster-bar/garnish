@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { Layout } from '../components/Layout'
 import { VenueSearch } from '../components/VenueSearch'
 import { venuePath } from '../lib/venue'
@@ -21,10 +20,6 @@ export function VenueIndex() {
       </div>
 
       <VenueSearch to={(venue) => venuePath(venue.slug)} requireOrdering />
-
-      <Link to="/admin" className="staff-link">
-        Staff login
-      </Link>
     </Layout>
   )
 }

@@ -130,14 +130,6 @@ input {
   width: 100%;
 }
 
-.staff-link {
-  display: block;
-  margin-top: 24px;
-  color: var(--text-dim);
-  font-size: 0.85rem;
-  text-decoration: none;
-}
-
 .menu-list {
   list-style: none;
   margin: 0;
@@ -918,4 +910,17 @@ input {
 .dev-fill:hover {
   color: var(--text);
   border-color: var(--text-dim);
+}
+
+/* Sits where the account icon sits on patron screens — the same corner, so a
+   header only ever has one thing on its right. */
+.header-link {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.header-link:hover {
+  color: var(--text);
 }

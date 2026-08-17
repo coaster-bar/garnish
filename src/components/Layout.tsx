@@ -26,6 +26,11 @@ export function Layout({ children, title }: PropsWithChildren<{ title?: string }
   // Patron screens only. A bartender's tablet is a shared device with a staff
   // PIN session — a patron account menu there would be someone else's account.
   const showAccount = !!slug && !pathname.startsWith('/admin')
+  // Only on the index. Staff arrive at the root like anyone else, so the way
+  // through to the tablet belongs in the header where it's visible without
+  // scrolling past every bar in the list — and nowhere else, since inside a
+  // venue that corner is the patron's own account.
+  const showStaffLink = pathname === '/'
 
   return (
     <div className="app-shell">
@@ -35,6 +40,11 @@ export function Layout({ children, title }: PropsWithChildren<{ title?: string }
         </Link>
         {title && <span className="header-title">{title}</span>}
         {showAccount && <UserMenu slug={slug} />}
+        {showStaffLink && (
+          <Link to="/admin" className="header-link">
+            Staff
+          </Link>
+        )}
       </header>
       <main className="app-main">{children}</main>
     </div>
