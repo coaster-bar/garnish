@@ -6,24 +6,26 @@ import { getCart } from '../../lib/cart'
 import { mergePendingCheckout } from '../../lib/checkout'
 import { computeTotalsPreview, type TipMode } from '../../lib/tipMath'
 import { useVenueSlug, venuePath } from '../../lib/venue'
-import type { MenuItem, VenuePublic } from '../../lib/types'
+import { menuItemsById } from '../../lib/menu'
+import type { Menu as MenuData, MenuItem, VenuePublic } from '../../lib/types'
 
 export function Cart() {
   const navigate = useNavigate()
   const slug = useVenueSlug()
   const [venue, setVenue] = useState<VenuePublic | null>(null)
-  const [menu, setMenu] = useState<MenuItem[]>([])
+  const [menu, setMenu] = useState<MenuData | null>(null)
   const [cart] = useState(getCart(slug))
   const [tipMode, setTipMode] = useState<TipMode>('default')
   const [customTip, setCustomTip] = useState('')
 
   useEffect(() => {
     api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
-    api.getMenu(slug).then(setMenu).catch(() => setMenu([]))
+    api.getMenu(slug).then(setMenu).catch(() => setMenu(null))
   }, [slug])
 
+  const byId = menuItemsById(menu)
   const lines = cart
-    .map((line) => ({ line, item: menu.find((m) => m.id === line.menuItemId) }))
+    .map((line) => ({ line, item: byId.get(line.menuItemId) }))
     .filter((x): x is { line: (typeof cart)[number]; item: MenuItem } => !!x.item)
 
   const subtotalCents = lines.reduce((sum, { line, item }) => sum + item.price_cents * line.quantity, 0)

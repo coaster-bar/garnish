@@ -734,3 +734,58 @@ input {
   text-transform: uppercase;
   color: var(--danger);
 }
+
+/* ── Menu sections ───────────────────────────────────────────────────────
+   The venue's own breakdown, with "Most ordered" first when it has one. */
+
+/* One row, scrolled sideways rather than wrapped: a menu with six sections
+   must not push the first drink below the fold. Sticky under the header so
+   the jump links stay reachable once the patron is deep in the list. */
+.section-nav {
+  position: sticky;
+  top: 57px;
+  z-index: 9;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 0;
+  margin-bottom: 4px;
+  background: var(--bg);
+  scrollbar-width: none;
+}
+
+.section-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.section-chip {
+  flex: 0 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-dim);
+  padding: 7px 14px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.section-chip:hover {
+  color: var(--text);
+  border-color: var(--text-dim);
+}
+
+.menu-section + .menu-section {
+  margin-top: 26px;
+}
+
+/* Clears the sticky header *and* the sticky section nav, so a jumped-to
+   heading lands below both instead of underneath them. */
+.section-heading {
+  scroll-margin-top: 110px;
+  margin: 0 0 6px;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}

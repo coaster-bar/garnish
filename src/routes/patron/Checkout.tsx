@@ -15,7 +15,8 @@ import { CardError, expiryValid, formatExpiryInput, luhnValid, tokenizeCard } fr
 import { normalizeUsPhone } from '../../lib/phone'
 import { computeTotalsPreview } from '../../lib/tipMath'
 import { useVenueSlug, venuePath } from '../../lib/venue'
-import type { MenuItem, VenuePublic } from '../../lib/types'
+import { menuItemsById } from '../../lib/menu'
+import type { Menu as MenuData, MenuItem, VenuePublic } from '../../lib/types'
 
 // The one screen where a patron is asked for anything.
 //
@@ -43,7 +44,7 @@ export function Checkout() {
   const slug = useVenueSlug()
   const [phase, setPhase] = useState<Phase>('loading')
   const [venue, setVenue] = useState<VenuePublic | null>(null)
-  const [menu, setMenu] = useState<MenuItem[]>([])
+  const [menu, setMenu] = useState<MenuData | null>(null)
   const [cart] = useState(getCart(slug))
   const [pending] = useState(getPendingCheckout(slug))
 
@@ -61,16 +62,15 @@ export function Checkout() {
 
   useEffect(() => {
     api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
-    api.getMenu(slug).then(setMenu).catch(() => setMenu([]))
+    api.getMenu(slug).then(setMenu).catch(() => setMenu(null))
   }, [slug])
 
-  const lines = useMemo(
-    () =>
-      cart
-        .map((line) => ({ line, item: menu.find((m) => m.id === line.menuItemId) }))
-        .filter((x): x is { line: (typeof cart)[number]; item: MenuItem } => !!x.item),
-    [cart, menu],
-  )
+  const lines = useMemo(() => {
+    const byId = menuItemsById(menu)
+    return cart
+      .map((line) => ({ line, item: byId.get(line.menuItemId) }))
+      .filter((x): x is { line: (typeof cart)[number]; item: MenuItem } => !!x.item)
+  }, [cart, menu])
 
   const subtotalCents = lines.reduce((sum, { line, item }) => sum + item.price_cents * line.quantity, 0)
 

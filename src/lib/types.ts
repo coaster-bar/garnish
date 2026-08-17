@@ -29,6 +29,17 @@ export type MenuItem = {
   category: string | null
 }
 
+/** One heading on the menu. `key` is the anchor id; `label` is the venue's. */
+export type MenuSection = {
+  key: string
+  label: string
+  items: MenuItem[]
+}
+
+export type Menu = {
+  sections: MenuSection[]
+}
+
 export type PatronMe = {
   phone: string
   dob: string | null

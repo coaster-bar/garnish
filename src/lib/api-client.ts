@@ -1,6 +1,6 @@
 import type {
   AdminOrderOut,
-  MenuItem,
+  Menu,
   OrderOut,
   PatronMe,
   StaffOut,
@@ -73,7 +73,7 @@ export const api = {
     ),
 
   getVenue: (slug: string) => publicRequest<VenuePublic>(`/public/venues/${slug}`),
-  getMenu: (slug: string) => publicRequest<MenuItem[]>(`/public/venues/${slug}/menu`),
+  getMenu: (slug: string) => publicRequest<Menu>(`/public/venues/${slug}/menu`),
 
   requestOtp: (slug: string, phone: string) =>
     publicRequest<{ dev_code: string | null }>(`/public/venues/${slug}/auth/request-otp`, {
