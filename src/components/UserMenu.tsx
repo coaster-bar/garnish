@@ -102,7 +102,11 @@ export function UserMenu({ slug }: { slug: string }) {
                 {/* Whether a card is on file is the one thing worth surfacing
                     without a tap — it's what stands between them and a drink. */}
                 <span className="user-dropdown-note">
-                  {patron.has_payment_method ? 'On file' : 'None yet'}
+                  {patron.card_last4
+                    ? `•••• ${patron.card_last4}`
+                    : patron.has_payment_method
+                      ? 'On file'
+                      : 'None yet'}
                 </span>
               </Link>
               <button role="menuitem" className="user-dropdown-item" onClick={signOut}>

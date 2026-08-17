@@ -115,6 +115,14 @@ export function OrderStatus() {
             <span>Total charged</span>
             <span>${(order.total_cents / 100).toFixed(2)}</span>
           </div>
+          {/* Which card this order went on — not necessarily the one on file
+              now, since a patron can pay for one round on another card. */}
+          {order.card_last4 && (
+            <div>
+              <span>Card</span>
+              <span>•••• {order.card_last4}</span>
+            </div>
+          )}
         </div>
       </div>
     </Layout>

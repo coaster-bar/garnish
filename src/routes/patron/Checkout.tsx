@@ -68,6 +68,9 @@ export function Checkout() {
   // What the lookup said about the number currently typed. `null` means we
   // haven't asked yet, or the number isn't complete enough to ask about.
   const [needsDetails, setNeedsDetails] = useState<boolean | null>(null)
+  // A patron with a card on file choosing to put this order on another one.
+  const [usingOtherCard, setUsingOtherCard] = useState(false)
+  const [setAsDefault, setSetAsDefault] = useState(false)
   const [checking, setChecking] = useState(false)
   // Only the newest lookup may write state: responses can land out of order,
   // and a slow answer about a half-typed number must not overwrite a fast one
@@ -108,6 +111,11 @@ export function Checkout() {
         getCart(slug).map((line) => ({ menu_item_id: line.menuItemId, quantity: line.quantity })),
         stash?.tipMode ?? 'default',
         stash?.tipValue,
+        // A card named for this order only rides in the stash the same way a
+        // first card does, so it survives the OTP round trip.
+        stash?.oneOffCardToken
+          ? { token: stash.oneOffCardToken, setDefault: !!stash.oneOffCardSetDefault }
+          : undefined,
       )
       clearCart(slug)
       clearPendingCheckout(slug)
@@ -259,7 +267,9 @@ export function Checkout() {
 
   // Whether the extra fields are on screen. For a stranger the lookup decides;
   // for a signed-in patron, getMe already did.
-  const showDetails = patron ? !patron.dob || !patron.has_payment_method : needsDetails === true
+  const showDetails = patron
+    ? !patron.dob || !patron.has_payment_method || usingOtherCard
+    : needsDetails === true
 
   /**
    * Which fields this form is currently responsible for.
@@ -273,7 +283,7 @@ export function Checkout() {
     if (!patron) fields.push('phone')
     if (!showDetails) return fields
     if (!patron?.dob) fields.push('dob')
-    if (!patron?.has_payment_method) fields.push('card', 'expiry', 'cvc', 'consent')
+    if (!patron?.has_payment_method || usingOtherCard) fields.push('card', 'expiry', 'cvc', 'consent')
     return fields
   }
 
@@ -295,10 +305,25 @@ export function Checkout() {
     try {
       // Card goes to the provider first; only the opaque token is ever stored
       // or sent onward.
-      const patch: { dob?: string; paymentToken?: string } = {}
+      const patch: {
+        dob?: string
+        paymentToken?: string
+        oneOffCardToken?: string
+        oneOffCardSetDefault?: boolean
+      } = {}
       if (fields.includes('dob')) patch.dob = dob
       if (fields.includes('card')) {
-        patch.paymentToken = await tokenizeCard({ number: cardNumber, expiry, cvc })
+        const token = await tokenizeCard({ number: cardNumber, expiry, cvc })
+        if (usingOtherCard) {
+          // They already have a card. This one is for this order, and only
+          // becomes the default if they said so.
+          patch.oneOffCardToken = token
+          patch.oneOffCardSetDefault = setAsDefault
+        } else {
+          // Their first card. It is the default by definition — there is
+          // nothing for it to be an alternative to.
+          patch.paymentToken = token
+        }
       }
 
       if (patron) {
@@ -415,13 +440,19 @@ export function Checkout() {
         </>
       )}
 
-      {phase === 'collect' && showDetails && (
+      {(phase === 'collect' || phase === 'confirm') && showDetails && (
         <div className="details-reveal">
-          <p className="eyebrow">First time with Coaster</p>
-          <p className="auth-copy">
-            {patron ? `Signed in as ${formatPhone(patron.phone)}. ` : ''}
-            We need these once — next time your number is all it takes.
-          </p>
+          {usingOtherCard ? (
+            <p className="eyebrow">Different card</p>
+          ) : (
+            <>
+              <p className="eyebrow">First time with Coaster</p>
+              <p className="auth-copy">
+                {patron ? `Signed in as ${formatPhone(patron.phone)}. ` : ''}
+                We need these once — next time your number is all it takes.
+              </p>
+            </>
+          )}
 
           {import.meta.env.DEV && (
             <button
@@ -529,13 +560,59 @@ export function Checkout() {
                 </span>
               </label>
               <FieldError field="consent" />
+
+              {/* Only for someone who already has a card — for a first card
+                  there is nothing to make it the default of. Unchecked by
+                  default on purpose: a round put on a friend's card should
+                  not become what every future order charges. */}
+              {usingOtherCard && (
+                <label className="consent-row">
+                  <input
+                    type="checkbox"
+                    checked={setAsDefault}
+                    onChange={(e) => setSetAsDefault(e.target.checked)}
+                  />
+                  <span>
+                    Use this card for my future orders too. Otherwise it's just for this one, and
+                    your saved card stays put.
+                  </span>
+                </label>
+              )}
             </>
           )}
         </div>
       )}
 
-      {phase === 'confirm' && patron && (
-        <p className="auth-copy">Ordering as {formatPhone(patron.phone)}, card on file.</p>
+      {(phase === 'confirm' || (phase === 'collect' && patron?.has_payment_method)) && patron && (
+        <div className="pay-with">
+          <div className="pay-with-row">
+            <span className="account-status-label">Paying with</span>
+            <span className="pay-with-card">
+              {patron.card_last4 ? `•••• ${patron.card_last4}` : 'Card on file'}
+            </span>
+          </div>
+          <p className="lookup-note">Ordering as {formatPhone(patron.phone)}</p>
+          <button
+            className="link-button"
+            onClick={() => {
+              setUsingOtherCard((v) => !v)
+              setSetAsDefault(false)
+              mergePendingCheckout(slug, {
+                oneOffCardToken: undefined,
+                oneOffCardSetDefault: undefined,
+              })
+              setFieldErrors({})
+              setError(null)
+              // Nothing half-entered is carried between the two choices.
+              setCardNumber('')
+              setExpiry('')
+              setCvc('')
+              setConsent(false)
+            }}
+          >
+            {usingOtherCard ? `Use •••• ${patron.card_last4 ?? 'on file'} instead` : 'Use a different card'}
+          </button>
+        </div>
       )}
 
       {error && <p className="field-error">{error}</p>}
@@ -546,7 +623,7 @@ export function Checkout() {
       <button
         className="btn btn-primary btn-lg btn-block"
         disabled={busy}
-        onClick={phase === 'confirm' ? placeOrder : submit}
+        onClick={phase === 'confirm' && !usingOtherCard ? placeOrder : submit}
       >
         {busy
           ? patron

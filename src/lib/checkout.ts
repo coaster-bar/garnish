@@ -27,8 +27,15 @@ export type PendingCheckout = {
   tipMode: TipMode
   tipValue?: number
   dob?: string
-  /** Opaque provider token. Never a card number. */
+  /** Opaque provider token for a first card. Never a card number. */
   paymentToken?: string
+  /**
+   * A card named for this order by someone who already has one on file. Kept
+   * apart from `paymentToken` because that one is saved as the default and
+   * this one is not — unless `oneOffCardSetDefault` says otherwise.
+   */
+  oneOffCardToken?: string
+  oneOffCardSetDefault?: boolean
   /**
    * Set when checkout hands off to the OTP screen, cleared when it takes over
    * again. It's how the screen tells "the patron just verified as part of

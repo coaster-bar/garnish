@@ -117,15 +117,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ payment_method_token: paymentMethodToken }),
     }),
+  /**
+   * `card` names a different card for this order only, unless `setDefault` is
+   * also true. Omit it to use whatever is on file — the common case.
+   */
   createOrder: (
     slug: string,
     items: { menu_item_id: string; quantity: number }[],
     tipMode: string,
     tipValue?: number,
+    card?: { token: string; setDefault: boolean },
   ) =>
     patronRequest<OrderOut>(`/patron/venues/${slug}/orders`, {
       method: 'POST',
-      body: JSON.stringify({ items, tip_mode: tipMode, tip_value: tipValue }),
+      body: JSON.stringify({
+        items,
+        tip_mode: tipMode,
+        tip_value: tipValue,
+        payment_method_token: card?.token,
+        set_default_payment_method: card?.setDefault ?? false,
+      }),
     }),
   getOrder: (orderId: string) => patronRequest<OrderOut>(`/patron/orders/${orderId}`),
 

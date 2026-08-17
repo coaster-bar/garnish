@@ -49,6 +49,8 @@ export type PatronMe = {
   phone: string
   dob: string | null
   has_payment_method: boolean
+  /** Last four of the card on file, so a patron can tell which one it is. */
+  card_last4: string | null
 }
 
 export type OrderStatusValue =
@@ -73,6 +75,7 @@ export type OrderOut = {
   tip_cents: number
   total_cents: number
   items: OrderItemOut[]
+  card_last4: string | null
   token_label: string | null
 }
 

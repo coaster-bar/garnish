@@ -90,12 +90,12 @@ export function AccountPayment() {
   return (
     <Layout title="Payment">
       <div className="account-status">
-        {/* Deliberately says only whether one exists. The last four digits
-            would be better, and we don't have them: only an opaque token ever
-            reaches the backend, which is the property worth keeping. */}
+        {/* The last four come from what the payment provider reports at
+            attach time, stored alongside the token — never derived from a card
+            number, which never reaches our side at all. */}
         <span className="account-status-label">Card on file</span>
         <span className={patron?.has_payment_method ? 'account-status-yes' : 'account-status-no'}>
-          {patron?.has_payment_method ? 'Yes' : 'None yet'}
+          {patron?.card_last4 ? `•••• ${patron.card_last4}` : patron?.has_payment_method ? 'Yes' : 'None yet'}
         </span>
       </div>
 

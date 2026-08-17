@@ -967,3 +967,32 @@ input {
     animation: none;
   }
 }
+
+/* Which card is about to be charged, and the way to change it. Sits above the
+   button because it's the last thing worth checking before money moves. */
+.pay-with {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin: 18px 0;
+}
+
+.pay-with-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pay-with-card {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.pay-with .lookup-note {
+  margin: 4px 0 6px;
+}
+
+.pay-with .link-button {
+  padding: 0;
+}
