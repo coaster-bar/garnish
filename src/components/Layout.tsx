@@ -1,14 +1,32 @@
 import type { PropsWithChildren } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { adminPath, venuePath } from '../lib/venue'
+
+/**
+ * Where the wordmark leads.
+ *
+ * Inside a bar it goes to that bar's menu, not the index — someone three
+ * screens deep in an order wants back to the drinks, and sending them to a
+ * list of every venue is a dead end that costs them the cart they were
+ * building. The index is only home when you aren't anywhere yet.
+ *
+ * On the tablet it goes to the staff side, for the same reason inverted: a
+ * bartender tapping the wordmark must never land in the patron ordering flow.
+ */
+function homeFor(pathname: string, slug: string | undefined): string {
+  if (pathname.startsWith('/admin')) return slug ? adminPath(slug, '/queue') : '/admin'
+  if (slug) return venuePath(slug, '/order')
+  return '/'
+}
 
 export function Layout({ children, title }: PropsWithChildren<{ title?: string }>) {
+  const { pathname } = useLocation()
+  const { slug } = useParams<{ slug: string }>()
+
   return (
     <div className="app-shell">
       <header className="app-header">
-        {/* The wordmark is the way back to the index from anywhere — the
-            convention every site has trained people to expect, and the only
-            escape hatch on screens that otherwise have no back link. */}
-        <Link to="/" className="wordmark">
+        <Link to={homeFor(pathname, slug)} className="wordmark">
           coaster
         </Link>
         {title && <span className="header-title">{title}</span>}

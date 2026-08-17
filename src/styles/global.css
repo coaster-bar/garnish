@@ -56,6 +56,9 @@ input {
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--accent);
+  /* It's a link, but it reads as the product's name — an underline makes the
+     header look like a broken stylesheet. */
+  text-decoration: none;
 }
 
 .header-title {

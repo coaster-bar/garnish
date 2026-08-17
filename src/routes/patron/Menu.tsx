@@ -29,9 +29,9 @@ export function Menu() {
 
   function logout() {
     localStorage.removeItem(PATRON_TOKEN_KEY)
-    // Back to this venue's landing, not the index — they're still standing in
-    // the bar, they just aren't signed in any more.
-    navigate(venuePath(slug))
+    // Stay on the menu — they're still standing in the bar, they just aren't
+    // signed in any more, and checkout will ask again when it needs to.
+    navigate(venuePath(slug, '/order'), { replace: true })
   }
 
   return (

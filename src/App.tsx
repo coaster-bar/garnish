@@ -1,6 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { VenueIndex } from './routes/Index'
-import { Landing } from './routes/patron/Landing'
 import { Phone } from './routes/patron/auth/Phone'
 import { Verify } from './routes/patron/auth/Verify'
 import { Menu } from './routes/patron/Menu'
@@ -11,6 +10,11 @@ import { AdminVenuePicker } from './routes/admin/VenuePicker'
 import { AdminLogin } from './routes/admin/Login'
 import { AdminQueue } from './routes/admin/Queue'
 import { RequirePatron } from './components/RequirePatron'
+import { useVenueSlug, venuePath } from './lib/venue'
+
+function VenueRedirect() {
+  return <Navigate to={venuePath(useVenueSlug(), '/order')} replace />
+}
 
 // Two roots, and the venue lives in the path under both.
 //
@@ -28,7 +32,10 @@ export function App() {
     <Routes>
       <Route path="/" element={<VenueIndex />} />
 
-      <Route path="/v/:slug" element={<Landing />} />
+      {/* No landing page. Scanning a coaster or tapping a bar in the index
+          means one thing — show me the drinks — and a screen whose only
+          content is a "View menu" button is a tap charged for nothing. */}
+      <Route path="/v/:slug" element={<VenueRedirect />} />
       <Route path="/v/:slug/auth" element={<Phone />} />
       <Route path="/v/:slug/auth/verify" element={<Verify />} />
       {/* Menu and cart are deliberately open. A patron commits to a drink
