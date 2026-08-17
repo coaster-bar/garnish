@@ -440,6 +440,38 @@ export function Checkout() {
         </>
       )}
 
+      {(phase === 'confirm' || (phase === 'collect' && patron?.has_payment_method)) && patron && (
+        <div className="pay-with">
+          <div className="pay-with-row">
+            <span className="account-status-label">Paying with</span>
+            <span className="pay-with-card">
+              {patron.card_last4 ? `•••• ${patron.card_last4}` : 'Card on file'}
+            </span>
+          </div>
+          <p className="lookup-note">Ordering as {formatPhone(patron.phone)}</p>
+          <button
+            className="link-button"
+            onClick={() => {
+              setUsingOtherCard((v) => !v)
+              setSetAsDefault(false)
+              mergePendingCheckout(slug, {
+                oneOffCardToken: undefined,
+                oneOffCardSetDefault: undefined,
+              })
+              setFieldErrors({})
+              setError(null)
+              // Nothing half-entered is carried between the two choices.
+              setCardNumber('')
+              setExpiry('')
+              setCvc('')
+              setConsent(false)
+            }}
+          >
+            {usingOtherCard ? `Use •••• ${patron.card_last4 ?? 'on file'} instead` : 'Use a different card'}
+          </button>
+        </div>
+      )}
+
       {(phase === 'collect' || phase === 'confirm') && showDetails && (
         <div className="details-reveal">
           {usingOtherCard ? (
@@ -492,7 +524,7 @@ export function Checkout() {
             </>
           )}
 
-          {!patron?.has_payment_method && (
+          {(!patron?.has_payment_method || usingOtherCard) && (
             <>
               <p className="eyebrow">Card</p>
               <input
@@ -580,38 +612,6 @@ export function Checkout() {
               )}
             </>
           )}
-        </div>
-      )}
-
-      {(phase === 'confirm' || (phase === 'collect' && patron?.has_payment_method)) && patron && (
-        <div className="pay-with">
-          <div className="pay-with-row">
-            <span className="account-status-label">Paying with</span>
-            <span className="pay-with-card">
-              {patron.card_last4 ? `•••• ${patron.card_last4}` : 'Card on file'}
-            </span>
-          </div>
-          <p className="lookup-note">Ordering as {formatPhone(patron.phone)}</p>
-          <button
-            className="link-button"
-            onClick={() => {
-              setUsingOtherCard((v) => !v)
-              setSetAsDefault(false)
-              mergePendingCheckout(slug, {
-                oneOffCardToken: undefined,
-                oneOffCardSetDefault: undefined,
-              })
-              setFieldErrors({})
-              setError(null)
-              // Nothing half-entered is carried between the two choices.
-              setCardNumber('')
-              setExpiry('')
-              setCvc('')
-              setConsent(false)
-            }}
-          >
-            {usingOtherCard ? `Use •••• ${patron.card_last4 ?? 'on file'} instead` : 'Use a different card'}
-          </button>
         </div>
       )}
 
