@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -13,9 +13,21 @@ export function AdminQueue() {
   const slug = useVenueSlug()
   const [orders, setOrders] = useState<AdminOrderOut[]>([])
   const [ready, setReady] = useState(false)
-  const [codeInputs, setCodeInputs] = useState<Record<string, string>>({})
-  const [bindErrors, setBindErrors] = useState<Record<string, string>>({})
   const [venue, setVenue] = useState<VenuePublic | null>(null)
+
+  // Which "to be made" ticket a scan/typed code binds to. Null falls back to
+  // the oldest one — the queue's own order is the default, and clicking any
+  // other card is the only way to override it.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [bindCode, setBindCode] = useState('')
+  const [bindError, setBindError] = useState('')
+  const bindInputRef = useRef<HTMLInputElement>(null)
+
+  // A per-card 86 button sitting next to release/bind was too easy to
+  // misclick — armed mode trades that for two deliberate taps (arm, then the
+  // one ticket) and disarms itself the instant either happens, so a stray tap
+  // elsewhere never lingers as a loaded gun.
+  const [voidArmed, setVoidArmed] = useState(false)
 
   useEffect(() => {
     api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
@@ -56,37 +68,24 @@ export function AdminQueue() {
     navigate('/admin')
   }
 
-  async function bind(orderId: string) {
-    const code = (codeInputs[orderId] ?? '').trim().toUpperCase()
-    if (!code) return
-    setBindErrors((prev) => ({ ...prev, [orderId]: '' }))
-    try {
-      await api.bindOrder(slug, orderId, code)
-      setCodeInputs((prev) => ({ ...prev, [orderId]: '' }))
-      setOrders(await api.listOrders(slug))
-    } catch (err) {
-      setBindErrors((prev) => ({
-        ...prev,
-        [orderId]: err instanceof ApiError ? err.message : 'Bind failed',
-      }))
-    }
-  }
-
   async function release(bindingId: string) {
     await api.releaseBinding(slug, bindingId)
     setOrders(await api.listOrders(slug))
   }
 
   async function voidOrder(orderId: string) {
+    setVoidArmed(false)
     await api.voidOrder(slug, orderId, "86'd")
     setOrders(await api.listOrders(slug))
   }
 
-  if (!ready) return null
-
-  const active = orders.filter(
-    (o) => o.status === 'confirmed' || o.status === 'authorized' || o.status === 'ready',
+  // Two visually separate stages, not one mixed list — a drink still being
+  // made and a drink already sitting on the rail need different actions and
+  // must not be scanned at a glance as the same kind of thing.
+  const toMake = orders.filter(
+    (o) => o.status === 'confirmed' || o.status === 'authorized' || o.status === 'making',
   )
+  const onRail = orders.filter((o) => o.status === 'ready')
   // `uncollected` sits with the past orders rather than the live queue — the
   // drink is gone from the rail — but it is NOT finished: spec §7 says the
   // auto-release timer returns the card without capturing, so each of these is
@@ -97,66 +96,137 @@ export function AdminQueue() {
     (o) => o.status === 'completed' || o.status === 'voided' || o.status === 'uncollected',
   )
 
+  const focusedId = selectedId && toMake.some((o) => o.id === selectedId) ? selectedId : (toMake[0]?.id ?? null)
+  const focusedOrder = toMake.find((o) => o.id === focusedId) ?? null
+
+  // Hooks must run on every render regardless of `ready`, so this stays
+  // above the early return below.
+  useEffect(() => {
+    bindInputRef.current?.focus()
+  }, [focusedId])
+
+  if (!ready) return null
+
+  async function submitBind(e: React.FormEvent) {
+    e.preventDefault()
+    const code = bindCode.trim().toUpperCase()
+    if (!focusedId || !code) return
+    setBindError('')
+    try {
+      await api.bindOrder(slug, focusedId, code)
+      setBindCode('')
+      // Falls back to the next-oldest ticket on the next render — this is
+      // the "make it, tap the card, continue" handoff between tickets.
+      setSelectedId(null)
+      setOrders(await api.listOrders(slug))
+    } catch (err) {
+      setBindError(err instanceof ApiError ? err.message : 'Bind failed')
+    }
+    bindInputRef.current?.focus()
+  }
+
   return (
-    <Layout title="Order queue">
-      <div className="topbar">
-        <span>{venue?.name ?? 'Bar tablet'}</span>
+    <Layout
+      title="Order queue"
+      headerActions={
         <button className="link-button" onClick={logout}>
           Log out
         </button>
+      }
+    >
+      <div className="topbar">
+        <span>{venue?.name ?? 'Bar tablet'}</span>
+        <button
+          className={voidArmed ? 'void-toggle void-toggle-armed' : 'void-toggle'}
+          onClick={() => setVoidArmed((v) => !v)}
+        >
+          {voidArmed ? 'Tap an order to 86 it — tap here to cancel' : '86 an order'}
+        </button>
       </div>
 
-      {active.length === 0 && (
-        <p className="empty-state">No live orders. Check out from the menu screen in another tab to see one land here.</p>
-      )}
+      <div className={voidArmed ? 'queue-columns void-armed' : 'queue-columns'}>
+      <section className="queue-section">
+        <h2 className="queue-heading">To be made</h2>
 
-      <ul className="order-list">
-        {active.map((o) => (
-          <li key={o.id} className="order-card">
-            <div className="order-card-header">
-              <span className="order-handle">{o.order_handle}</span>
-              <StatusBadge status={o.status} />
-            </div>
-            <ul className="order-items">
-              {o.items.map((i, idx) => (
-                <li key={idx}>
-                  {i.quantity}× {i.name}
-                </li>
-              ))}
-            </ul>
-            <div className="order-card-footer">
-              <span>
-                Tip ${(o.tip_cents / 100).toFixed(2)} · Total ${(o.total_cents / 100).toFixed(2)}
-              </span>
-            </div>
-            {o.status === 'confirmed' && (
-              <div className="order-actions">
-                <input
-                  className="bind-input"
-                  placeholder="Card code, e.g. 1A"
-                  value={codeInputs[o.id] ?? ''}
-                  onChange={(e) => setCodeInputs((prev) => ({ ...prev, [o.id]: e.target.value }))}
-                />
-                <button className="btn btn-primary" onClick={() => bind(o.id)}>
-                  Bind
-                </button>
-                <button className="btn btn-danger" onClick={() => voidOrder(o.id)}>
-                  86
-                </button>
+        {toMake.length === 0 && (
+          <p className="empty-state">No live orders. Check out from the menu screen in another tab to see one land here.</p>
+        )}
+
+        {toMake.length > 0 && (
+          <form className="bind-bar" onSubmit={submitBind}>
+            <span className="bind-target">
+              Card for <strong>{focusedOrder?.order_handle}</strong>
+            </span>
+            {/* Plain, visible text input — not hidden — so scans and typed
+                codes are both readable while there's no physical NFC reader
+                to confirm the real input shape against. */}
+            <input
+              ref={bindInputRef}
+              className="bind-input"
+              placeholder="Card code or scan"
+              value={bindCode}
+              onChange={(e) => setBindCode(e.target.value)}
+              autoFocus
+            />
+            <button className="btn btn-primary" type="submit">
+              Bind
+            </button>
+          </form>
+        )}
+        {bindError && <p className="field-error">{bindError}</p>}
+
+        <ul className="order-list">
+          {toMake.map((o) => (
+            <li
+              key={o.id}
+              className={`order-card order-card-selectable${o.id === focusedId ? ' order-card-focused' : ''}`}
+              onClick={() => (voidArmed ? voidOrder(o.id) : setSelectedId(o.id))}
+            >
+              <div className="order-card-header">
+                <span className="order-handle">{o.order_handle}</span>
+                <StatusBadge status={o.status} />
               </div>
-            )}
-            {bindErrors[o.id] && <p className="field-error">{bindErrors[o.id]}</p>}
-            {o.status === 'ready' && o.token_label && (
-              <div className="order-actions">
-                <span className="token-chip">{o.token_label}</span>
-                <button className="btn btn-primary" onClick={() => o.binding_id && release(o.binding_id)}>
-                  Release
-                </button>
+              <ul className="order-items">
+                {o.items.map((i, idx) => (
+                  <li key={idx}>
+                    {i.quantity}× {i.name}
+                  </li>
+                ))}
+              </ul>
+              <div className="order-card-footer">
+                <span>
+                  Tip ${(o.tip_cents / 100).toFixed(2)} · Total ${(o.total_cents / 100).toFixed(2)}
+                </span>
               </div>
-            )}
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="queue-section">
+        <h2 className="queue-heading">Made — on the rail</h2>
+
+        {onRail.length === 0 && <p className="empty-state">Nothing waiting on the rail.</p>}
+
+        <ul className="rail-list">
+          {onRail.map((o) => (
+            <li key={o.id} className="rail-card">
+              <button
+                className="rail-release-btn"
+                disabled={!o.binding_id && !voidArmed}
+                onClick={() => (voidArmed ? voidOrder(o.id) : o.binding_id && release(o.binding_id))}
+              >
+                {/* token_label is "emoji WORD" (spec §4) — the word is for the
+                    SMS shout-out to a patron; on the tablet the bartender is
+                    looking right at it, so just the emoji. */}
+                <span className="rail-release-token">{(o.token_label ?? o.order_handle ?? '').split(' ')[0]}</span>
+                {o.token_label && <span className="rail-release-handle">{o.order_handle}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      </div>
 
       {past.length > 0 && (
         <details className="past-orders">

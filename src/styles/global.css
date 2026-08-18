@@ -1,40 +1,41 @@
 :root {
-  /* Navy and rose. The four source colours are #1A2A4F / #F7A5A5 / #FFDBB6 /
-     #FFF2EF, and all four have a job below.
+  /* Prussian blue, fire-engine red, orange, gold, and cream. The five source
+     colours are #003049 / #D62828 / #F77F00 / #FCBF49 / #EAE2B7, and every one
+     of them has a job below.
 
-     Two of them needed help. The navy is a surface colour, not a page ground —
-     used flat behind everything it leaves nothing for cards to sit *on*, so
-     the page uses a darker shade of the same hue and the navy itself becomes
-     the raised surface. And the rose is a warm mid-tone, so it can't also be
-     the body text; the palette's off-white takes that, and a navy-tinted grey
-     handles secondary text so it reads as part of the ground rather than as
-     text that faded. */
-  --bg: #101c34;
-  --surface: #1a2a4f;
-  --surface-2: #24375f;
-  --border: #2f4674;
-  --text: #fff2ef;
-  --text-dim: #9db0d2;
-  --accent: #f7a5a5;
+     The navy needed help the same way the old scheme's did: it's a surface
+     colour, not a page ground — used flat behind everything it leaves nothing
+     for cards to sit *on*. So the page runs a darker shade of the same hue and
+     the navy itself becomes the raised surface, with a lighter shade again for
+     the level above that and for hairline borders. Cream takes the body text,
+     and a blue-tinted grey between cream and navy handles secondary text so it
+     reads as part of the ground rather than as text that faded.
+
+     Orange is the interactive colour — buttons, links, the wordmark, anything
+     that means "tap this." Gold is reserved for the retrieval token: the
+     drink-is-ready reveal is the one genuinely celebratory moment in the app,
+     and giving it a colour of its own stops it competing with every ordinary
+     button. */
+  --bg: #001b2e;
+  --surface: #003049;
+  --surface-2: #0d3f5c;
+  --border: #1a5075;
+  --text: #eae2b7;
+  --text-dim: #8fa9ba;
+  --accent: #f77f00;
   /* The palette's own navy, not black — it's the darkest thing on hand and it
      keeps the primary button inside the scheme. */
-  --accent-text: #1a2a4f;
-  /* The peach. Reserved for the retrieval token: the drink-is-ready reveal is
-     the one genuinely celebratory moment in the app, and giving it a colour of
-     its own stops it competing with every ordinary button. */
-  --accent-2: #ffdbb6;
+  --accent-text: #003049;
+  /* The gold. Reserved for the retrieval token: see above. */
+  --accent-2: #fcbf49;
 
-  /* Semantic colours are allowed outside the brand palette, and here they have
-     to be. The accent is a pale rose, which sits close enough to a warning red
-     that the two would blur on a status pill — so danger stays far more
-     saturated than the accent, and success stays green because nothing in a
-     four-colour warm palette can carry "ready".
-
-     This exact value is contrast-driven. A deeper red separated from the rose
-     more cleanly but measured 4.14:1 on the page, under the 4.5 small text
-     needs — and danger's job here is field errors and status pills, both of
-     which are small. 4.76:1 with the saturation still doing the separating. */
-  --danger: #e8574a;
+  /* The palette hands danger a red outright, which the old navy-and-rose
+     scheme never had — but the literal #D62828 undershoots small-text AA
+     against this bg (3.5:1). Lightened just enough to clear it: 4.8:1 on the
+     page, matching the rigor the previous danger value was tuned to, while
+     staying visibly the same red. Success stays green because nothing in a
+     five-colour warm palette can carry "ready". */
+  --danger: #e05959;
   --success: #4caf7d;
 
   /* Tinted backgrounds for the status pills, derived rather than written out.
@@ -76,6 +77,20 @@ input {
   flex-direction: column;
 }
 
+/* The tablet queue, not a phone screen — mounted or held at arm's length
+   behind a bar, so it gets real width instead of the patron flow's 480px
+   column. Folds back to the narrow layout below tablet width so the same
+   markup still works if a bartender pulls it up on a phone. */
+.app-shell-wide {
+  max-width: 1100px;
+}
+
+@media (max-width: 700px) {
+  .app-shell-wide {
+    max-width: 480px;
+  }
+}
+
 .app-header {
   display: flex;
   align-items: baseline;
@@ -86,6 +101,12 @@ input {
   top: 0;
   background: var(--bg);
   z-index: 10;
+}
+
+.header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
 }
 
 .wordmark {
@@ -352,19 +373,8 @@ input {
 }
 
 .token-emoji {
-  font-size: 4rem;
+  font-size: 8rem;
   line-height: 1;
-}
-
-.token-word {
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  margin-top: 6px;
-  /* The peach, and the only place it appears. This is the screen someone holds
-     up at a crowded rail to be handed a drink — it should not look like every
-     other heading in the app. */
-  color: var(--accent-2);
 }
 
 .waiting-copy {
@@ -490,6 +500,42 @@ input {
   border-bottom: 1px solid var(--border);
 }
 
+/* Armed 86 is a mode, not a per-card button, so it needs to read as one
+   unmistakably: it changes what every tap on the two lists below does until
+   it's used once or tapped off again. */
+.void-toggle {
+  background: none;
+  border: 2px solid var(--danger);
+  color: var(--danger);
+  border-radius: 999px;
+  padding: 12px 22px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.void-toggle-armed {
+  background: var(--danger);
+  color: #fff;
+  border-color: var(--danger);
+}
+
+/* Armed: the buttons themselves go danger-red — the tap target's own color
+   says what tapping it now does — with an orange ring on top, since orange
+   is already "tap this" everywhere else in the app and reads as the active
+   highlight against the new red fill. */
+.void-armed .order-card-selectable {
+  background: var(--danger-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.void-armed .rail-release-btn {
+  background: var(--danger);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent);
+}
+
 .order-list {
   list-style: none;
   margin: 0;
@@ -536,11 +582,29 @@ input {
   margin-bottom: 10px;
 }
 
-.order-actions {
+.queue-section {
+  margin-bottom: 28px;
+}
+
+.queue-heading {
+  font-size: 1rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0 0 12px;
+}
+
+.bind-bar {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.bind-target {
+  color: var(--text-dim);
+  font-size: 0.9rem;
 }
 
 .bind-input {
@@ -549,15 +613,108 @@ input {
   border-radius: 8px;
   color: var(--text);
   padding: 8px 10px;
-  width: 110px;
+  width: 160px;
   font-size: 0.9rem;
 }
 
-.token-chip {
-  background: var(--surface-2);
-  border-radius: 999px;
-  padding: 6px 12px;
+.order-card-selectable {
+  cursor: pointer;
+}
+
+/* The ticket actually being worked, not just highlighted — bigger card,
+   bigger type, so it reads at a glance from arm's length. */
+.order-card-focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  padding: 20px 22px;
+}
+
+.order-card-focused .order-handle {
+  font-size: 1.5rem;
+}
+
+.order-card-focused .order-items {
+  font-size: 1.35rem;
   font-weight: 600;
+}
+
+.order-card-focused .order-card-footer {
+  font-size: 0.95rem;
+}
+
+/* The drink names are the reason to look at this card at all — highest
+   contrast, plain white rather than the app's usual cream, so they read
+   before anything else on a dark, loud rail. The order number is a lookup
+   key, not the point: light blue keeps it legible but clearly secondary. */
+.queue-section .order-handle {
+  color: var(--text-dim);
+}
+
+.queue-section .order-items {
+  color: #fff;
+}
+
+/* Tablet/PC: the rail sits to the right of the queue instead of stacked
+   underneath, so a release is reachable without scrolling past every ticket
+   still being made. Only kicks in once the wide shell has room for it. */
+@media (min-width: 701px) {
+  .app-shell-wide .queue-columns {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    align-items: start;
+    gap: 32px;
+  }
+}
+
+.rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.rail-card {
+  display: flex;
+}
+
+/* The one action that has to be effortless — this is release, i.e. capture:
+   drink in hand, patron in front of them (spec §7). Big and unmissable so
+   the 95% case is a single confident tap. The order code lives inside the
+   button now rather than as a caption underneath — one tap target, one
+   thing to read. */
+.rail-release-btn {
+  background: var(--accent);
+  color: var(--accent-text);
+  border: none;
+  border-radius: var(--radius);
+  padding: 18px 26px;
+  min-width: 140px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  transition: transform 0.05s ease;
+}
+
+.rail-release-token {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.rail-release-handle {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.rail-release-btn:active {
+  transform: scale(0.97);
+}
+
+.rail-release-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .past-orders {
@@ -1183,16 +1340,7 @@ input {
   text-align: center;
 }
 
-/* ── Queue position and cancelling ──────────────────────────────────────── */
-
-/* The answer to the question someone opened this screen to ask, and the
-   reason it polls at all. */
-.queue-position {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: var(--accent);
-  margin: 6px 0 0;
-}
+/* ── Cancelling ──────────────────────────────────────────────────────────── */
 
 .cancel-link {
   display: block;
@@ -1212,11 +1360,29 @@ input {
   font-size: 0.95rem;
 }
 
+/* Primary button on the left, plain text on the right — pushed to opposite
+   edges rather than grouped in the middle, so the row reads as "the answer"
+   and "the other option" instead of two equally-weighted choices. */
 .cancel-confirm-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 16px;
+}
+
+.cancel-confirm-cancel {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--danger);
+  text-decoration: underline;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.cancel-confirm-cancel:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Why there's no cancel button. Neutral rather than alarming — for a drink

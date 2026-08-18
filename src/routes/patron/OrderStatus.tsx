@@ -69,7 +69,7 @@ export function OrderStatus() {
     )
   }
 
-  const [tokenEmoji, ...tokenWordParts] = order.token_label?.split(' ') ?? []
+  const tokenEmoji = order.token_label?.split(' ')[0]
 
   async function cancel() {
     if (cancelling) return
@@ -101,7 +101,6 @@ export function OrderStatus() {
         {order.status === 'ready' && order.token_label ? (
           <div className="token-display">
             <div className="token-emoji">{tokenEmoji}</div>
-            <div className="token-word">{tokenWordParts.join(' ')}</div>
             <p>Look for your token on the rail.</p>
           </div>
         ) : order.status === 'voided' ? (
@@ -115,19 +114,7 @@ export function OrderStatus() {
             This order wasn't collected. Check with the bar.
           </p>
         ) : (
-          <>
-            <p className="waiting-copy">Sit tight — we'll text you when it's ready.</p>
-            {/* The position is the thing worth checking back for, and the
-                reason this screen polls at all. "2 ahead of you" answers the
-                question someone actually opened it to ask. */}
-            {order.queue_position !== null && (
-              <p className="queue-position">
-                {order.queue_position === 1
-                  ? "You're next up"
-                  : `${order.queue_position - 1} ahead of you`}
-              </p>
-            )}
-          </>
+          <p className="waiting-copy">Sit tight — we'll text you when it's ready.</p>
         )}
 
         {refusal && <p className="cancel-refusal">{refusal}</p>}
@@ -136,12 +123,15 @@ export function OrderStatus() {
           (confirming ? (
             <div className="cancel-confirm">
               <p>Cancel this order? Your card won't be charged.</p>
+              {/* Keep it gets the primary button, cancel gets a plain text
+                  link — the choice we want someone to make should look like
+                  the easier one to make. */}
               <div className="cancel-confirm-actions">
-                <button className="btn btn-danger" disabled={cancelling} onClick={cancel}>
-                  {cancelling ? 'Cancelling…' : 'Yes, cancel'}
-                </button>
-                <button className="link-button" onClick={() => setConfirming(false)}>
+                <button className="btn btn-primary" onClick={() => setConfirming(false)}>
                   Keep it
+                </button>
+                <button className="cancel-confirm-cancel" disabled={cancelling} onClick={cancel}>
+                  {cancelling ? 'Cancelling…' : 'Yes, cancel'}
                 </button>
               </div>
             </div>
@@ -153,10 +143,13 @@ export function OrderStatus() {
 
         {/* No button, but there is a reason. Saying why beats a control that
             silently isn't there — especially when the reason is good news:
-            the drink is already happening. */}
-        {!order.can_cancel && !refusal && order.cancel_blocked_reason && order.status !== 'voided' && (
-          <p className="cancel-blocked">{order.cancel_blocked_reason}</p>
-        )}
+            the drink is already happening. Skipped once the drink is ready:
+            the token display above already says so, full-screen. */}
+        {!order.can_cancel &&
+          !refusal &&
+          order.cancel_blocked_reason &&
+          order.status !== 'voided' &&
+          order.status !== 'ready' && <p className="cancel-blocked">{order.cancel_blocked_reason}</p>}
 
         <div className="receipt">
           <h2>Receipt</h2>

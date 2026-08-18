@@ -6,5 +6,9 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    // Vite's dev server checks the Host header against this list (DNS
+    // rebinding protection) — without it, a request arriving through a
+    // reverse proxy with a real hostname gets rejected outright.
+    allowedHosts: ['coaster.bar'],
   },
 })

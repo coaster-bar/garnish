@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react'
+import type { PropsWithChildren, ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { UserMenu } from './UserMenu'
 import { adminPath, venuePath } from '../lib/venue'
@@ -20,7 +20,11 @@ function homeFor(pathname: string, slug: string | undefined): string {
   return '/'
 }
 
-export function Layout({ children, title }: PropsWithChildren<{ title?: string }>) {
+export function Layout({
+  children,
+  title,
+  headerActions,
+}: PropsWithChildren<{ title?: string; headerActions?: ReactNode }>) {
   const { pathname } = useLocation()
   const { slug } = useParams<{ slug: string }>()
   // Patron screens only. A bartender's tablet is a shared device with a staff
@@ -31,9 +35,13 @@ export function Layout({ children, title }: PropsWithChildren<{ title?: string }
   // scrolling past every bar in the list — and nowhere else, since inside a
   // venue that corner is the patron's own account.
   const showStaffLink = pathname === '/'
+  // The tablet is the one screen not meant to read as a phone: it's mounted
+  // or held at arm's length behind a bar, so it gets the wide shell and the
+  // queue can use real screen width instead of a 480px patron column.
+  const isAdmin = pathname.startsWith('/admin')
 
   return (
-    <div className="app-shell">
+    <div className={isAdmin ? 'app-shell app-shell-wide' : 'app-shell'}>
       <header className="app-header">
         <Link to={homeFor(pathname, slug)} className="wordmark">
           coaster
@@ -45,6 +53,7 @@ export function Layout({ children, title }: PropsWithChildren<{ title?: string }
             Staff
           </Link>
         )}
+        {headerActions && <div className="header-actions">{headerActions}</div>}
       </header>
       <main className="app-main">{children}</main>
     </div>
