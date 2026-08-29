@@ -619,9 +619,13 @@ input {
 
 .staff-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* Not a fixed 3-up: on the tablet's wide shell that stretches three tiles
+     across 1100px, each one mostly empty. Fills the row at a readable tile
+     size instead, and still lands on 3 across a phone. */
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 14px;
   margin-top: 20px;
+  max-width: 900px;
 }
 
 .staff-tile {
@@ -649,18 +653,33 @@ input {
   font-weight: 700;
 }
 
+/* ── Code entry ───────────────────────────────────────────────────
+   The staff PIN and the patron's OTP, one component (PinEntry.tsx).
+
+   Proportioned for the tablet, which is the screen where entering a code is
+   the whole job: keys grow with the viewport instead of staying at the 280px
+   the phone needs, and in landscape — how a mounted tablet spends its life —
+   the prompt and dots move beside the pad rather than stacking above it,
+   because a column of content down the middle of a 1100px shell reads as a
+   phone screen someone forgot to finish. */
+
+.pin-entry-lead {
+  text-align: center;
+}
+
 .pin-dots {
   display: flex;
-  gap: 14px;
+  gap: clamp(14px, 1.8vmin, 20px);
   justify-content: center;
-  margin: 24px 0;
+  margin: 24px 0 12px;
 }
 
 .pin-dot {
-  width: 14px;
-  height: 14px;
+  width: clamp(14px, 1.7vmin, 20px);
+  aspect-ratio: 1;
   border-radius: 50%;
   border: 1px solid var(--border);
+  transition: background-color 80ms ease, border-color 80ms ease;
 }
 
 .pin-dot.filled {
@@ -672,22 +691,164 @@ input {
   border-color: var(--danger);
 }
 
+.pin-error .pin-dot.filled {
+  background: var(--danger);
+}
+
+/* The wrong-code answer. A shake because the dots clear themselves a moment
+   later and the clearing alone is ambiguous — it looks the same as a stray
+   tap on backspace. */
+.pin-error {
+  animation: pin-shake 300ms ease-in-out;
+}
+
+@keyframes pin-shake {
+  10%, 90% { transform: translateX(-3px); }
+  30%, 70% { transform: translateX(5px); }
+  50% { transform: translateX(-5px); }
+}
+
+/* Height is reserved whether or not there's a message: text appearing here
+   must not shove the keypad down under a thumb already moving toward it. */
+.pin-message {
+  min-height: 1.2rem;
+  margin: 0 0 4px;
+  color: var(--danger);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 .pin-pad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 14px;
-  max-width: 280px;
+  max-width: 300px;
   margin: 0 auto;
 }
 
-.pin-pad button {
+.pin-key {
   aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font-size: 1.3rem;
+  font-size: clamp(1.3rem, 2.4vmin, 1.9rem);
   cursor: pointer;
+  /* manipulation kills the double-tap-to-zoom delay, which on a keypad is
+     not a gesture anyone wants — it's just two digits typed quickly. The
+     select rules stop a fast tapper dragging a selection across the pad. */
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 60ms ease, background-color 60ms ease, border-color 60ms ease;
+}
+
+/* Not :active. body sets -webkit-tap-highlight-color: transparent and iOS
+   Safari won't apply :active to a plain button, so a tap on the pad used to
+   give no feedback whatsoever — PinEntry drives this class from pointer
+   events (and lights it briefly for a physical keypress too). */
+.pin-key.is-pressed {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  transform: scale(0.94);
+}
+
+.pin-key:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.pin-key-backspace {
+  color: var(--text-dim);
+}
+
+.pin-entry-footer {
+  text-align: center;
+}
+
+/* Tablet. Keys scale with the smaller viewport dimension so they stay the
+   same physical size in either orientation. */
+@media (min-width: 701px) {
+  .pin-pad {
+    grid-template-columns: repeat(3, clamp(84px, 12vmin, 116px));
+    gap: clamp(16px, 2.2vmin, 24px);
+    max-width: none;
+    justify-content: center;
+  }
+}
+
+/* The mounted-tablet case: prompt and dots to the left of the pad, the whole
+   thing centered in the shell instead of hanging off the top of it. */
+@media (min-width: 701px) and (orientation: landscape) {
+  .app-shell-wide .pin-entry {
+    display: grid;
+    grid-template-areas:
+      'lead pad'
+      'footer pad';
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-content: center;
+    column-gap: clamp(32px, 6vw, 80px);
+    /* The shell's header and .app-main padding, backed out so the pad sits on
+       the optical center of the screen rather than the center of the flow. */
+    min-height: calc(100vh - 200px);
+    min-height: calc(100dvh - 200px);
+  }
+
+  .app-shell-wide .pin-entry-lead {
+    grid-area: lead;
+    align-self: end;
+    text-align: left;
+  }
+
+  .app-shell-wide .pin-pad {
+    grid-area: pad;
+  }
+
+  .app-shell-wide .pin-entry-footer {
+    grid-area: footer;
+    align-self: start;
+    text-align: left;
+  }
+
+  .app-shell-wide .pin-dots,
+  .app-shell-wide .pin-message {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .app-shell-wide .pin-entry-footer .link-button {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin-error {
+    animation: none;
+  }
+
+  .pin-key,
+  .pin-dot {
+    transition: none;
+  }
+}
+
+/* Present to a screen reader, absent to everyone else — the dot row carries
+   no text, so progress through the code is otherwise unannounced. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .link-button {

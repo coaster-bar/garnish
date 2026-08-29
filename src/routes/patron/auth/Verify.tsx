@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Layout } from '../../../components/Layout'
-import { NumericPad } from '../../../components/NumericPad'
-import { CodeDots } from '../../../components/CodeDots'
+import { PinEntry } from '../../../components/PinEntry'
 import { ApiError, api, PATRON_TOKEN_KEY } from '../../../lib/api-client'
 import { formatPhone } from '../../../lib/format'
 import { normalizeUsPhone } from '../../../lib/phone'
@@ -144,26 +143,34 @@ export function Verify() {
 
   return (
     <Layout title="Verify">
-      <p className="eyebrow">Enter the code we texted to</p>
-      <h1 className="auth-phone">{formatPhone(phone)}</h1>
-
-      <CodeDots length={CODE_LENGTH} filled={code.length} error={!!error} />
-      {error && <p className="field-error">{error}</p>}
-
-      <NumericPad onPress={press} onBackspace={() => setCode(code.slice(0, -1))} />
-
-      <div className="verify-actions">
-        <button className="link-button" onClick={resend} disabled={cooldown > 0}>
-          {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
-        </button>
-        {/* Not behind the resend cooldown. That timer exists to stop repeat
-            texts to the same number; someone who typed the wrong one is
-            waiting on a message that is never coming, and making them sit
-            through it is the worst possible moment to add a wait. */}
-        <button className="link-button" onClick={startEditing}>
-          Wrong number?
-        </button>
-      </div>
+      <PinEntry
+        length={CODE_LENGTH}
+        filled={code.length}
+        error={error}
+        onDigit={press}
+        onBackspace={() => setCode(code.slice(0, -1))}
+        label="Verification code"
+        lead={
+          <>
+            <p className="eyebrow">Enter the code we texted to</p>
+            <h1 className="auth-phone">{formatPhone(phone)}</h1>
+          </>
+        }
+        footer={
+          <div className="verify-actions">
+            <button className="link-button" onClick={resend} disabled={cooldown > 0}>
+              {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+            </button>
+            {/* Not behind the resend cooldown. That timer exists to stop repeat
+                texts to the same number; someone who typed the wrong one is
+                waiting on a message that is never coming, and making them sit
+                through it is the worst possible moment to add a wait. */}
+            <button className="link-button" onClick={startEditing}>
+              Wrong number?
+            </button>
+          </div>
+        }
+      />
     </Layout>
   )
 }

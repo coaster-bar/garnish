@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
-import { NumericPad } from '../../components/NumericPad'
-import { CodeDots } from '../../components/CodeDots'
+import { PinEntry } from '../../components/PinEntry'
 import { api, STAFF_TOKEN_KEY } from '../../lib/api-client'
 import { adminPath, useVenueSlug } from '../../lib/venue'
 import type { StaffOut } from '../../lib/types'
@@ -13,14 +12,14 @@ export function AdminLogin() {
   const [staff, setStaff] = useState<StaffOut[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [pin, setPin] = useState('')
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     api.listStaff(slug).then(setStaff).catch(() => setStaff([]))
   }, [slug])
 
   async function press(digit: string) {
-    setError(false)
+    setError(null)
     const next = (pin + digit).slice(0, 4)
     setPin(next)
     if (next.length === 4 && selected) {
@@ -29,7 +28,10 @@ export function AdminLogin() {
         localStorage.setItem(STAFF_TOKEN_KEY, result.token)
         navigate(adminPath(slug, '/queue'))
       } catch {
-        setError(true)
+        // Said out loud rather than left to the dots alone. A bartender who
+        // mistyped and one whose PIN was changed on them see the same empty
+        // row otherwise, and only one of those is worth retrying.
+        setError("That PIN didn't match.")
         setTimeout(() => setPin(''), 400)
       }
     }
@@ -53,18 +55,27 @@ export function AdminLogin() {
 
   return (
     <Layout title="Enter PIN">
-      <p className="eyebrow">{staff.find((s) => s.id === selected)?.name}, enter your PIN</p>
-      <CodeDots length={4} filled={pin.length} error={error} />
-      <NumericPad onPress={press} onBackspace={() => setPin(pin.slice(0, -1))} />
-      <button
-        className="link-button"
-        onClick={() => {
-          setSelected(null)
-          setPin('')
-        }}
-      >
-        Not you?
-      </button>
+      <PinEntry
+        length={4}
+        filled={pin.length}
+        error={error}
+        onDigit={press}
+        onBackspace={() => setPin(pin.slice(0, -1))}
+        label="Staff PIN"
+        lead={<p className="eyebrow">{staff.find((s) => s.id === selected)?.name}, enter your PIN</p>}
+        footer={
+          <button
+            className="link-button"
+            onClick={() => {
+              setSelected(null)
+              setPin('')
+              setError(null)
+            }}
+          >
+            Not you?
+          </button>
+        }
+      />
     </Layout>
   )
 }
