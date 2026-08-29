@@ -244,3 +244,59 @@ export type AmendDecision = {
   menu_item_id?: string
   modifiers?: Record<string, boolean | string>
 }
+
+
+// ---- platform console (/platform) --------------------------------------
+//
+// The operator tier, not the venue tier: these mirror backend/app/schemas/
+// platform.py. Kept at the bottom and clearly fenced because nothing on the
+// patron or tablet surface should ever import them.
+
+export type PlatformVenue = {
+  id: string
+  slug: string
+  name: string
+  address: string | null
+  /** trial | active | paused | closed — shown, never filtered on. Provisioning
+   *  a deck for a bar that has not opened yet is the normal case. */
+  status: string
+  card_count: number
+}
+
+/** One entry of the curated pool, plus whether this venue has spent it. */
+export type TokenLabelOption = {
+  emoji: string
+  word: string
+  label: string
+  taken_by_card_id: string | null
+  taken_by_short_code: string | null
+}
+
+export type PlatformCard = {
+  id: string
+  tag_id: string
+  short_code: string
+  token_label: string
+  status: 'available' | 'bound' | 'disabled'
+  station_id: string | null
+  station_label: string | null
+  /** A patron is holding a message naming this card right now. Derived from
+   *  bindings, not from `status` — see _live_card_ids in the backend. Every
+   *  edit is refused while this is true. */
+  in_use: boolean
+}
+
+export type PlatformStation = {
+  id: string
+  label: string
+}
+
+/** PATCH body — only the keys present are applied (backend reads
+ *  model_fields_set), so an omitted key means "leave alone". */
+export type PlatformCardPatch = {
+  tag_id?: string
+  token_label?: string
+  short_code?: string
+  station_id?: string | null
+  status?: 'available' | 'disabled'
+}

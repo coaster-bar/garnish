@@ -11,6 +11,9 @@ import { AccountPayment } from './routes/patron/account/Payment'
 import { AdminVenuePicker } from './routes/admin/VenuePicker'
 import { AdminLogin } from './routes/admin/Login'
 import { AdminQueue } from './routes/admin/Queue'
+import { PlatformLogin } from './routes/platform/Login'
+import { PlatformVenuePicker } from './routes/platform/VenuePicker'
+import { PlatformCards } from './routes/platform/Cards'
 import { RequirePatron } from './components/RequirePatron'
 import { useVenueSlug, venuePath } from './lib/venue'
 
@@ -24,6 +27,7 @@ function VenueRedirect() {
 //   /v/{slug}/…  everything a patron does, at one venue
 //   /admin       pick a venue
 //   /admin/{slug}/…  that venue's tablet
+//   /platform    the operator console — card decks
 //
 // The slug in the URL is what makes a QR code work: a coaster prints
 // /v/the-alley and the patron lands inside that venue with no index in
@@ -77,6 +81,21 @@ export function App() {
       <Route path="/admin" element={<AdminVenuePicker />} />
       <Route path="/admin/:slug" element={<AdminLogin />} />
       <Route path="/admin/:slug/queue" element={<AdminQueue />} />
+
+      {/* The platform console (docs/VENUE-OPS.md's platform tier).
+          
+          Nothing in the app links here and nothing should: no header entry,
+          no link from the index, none from /admin. It is reached by typing
+          the URL. That is a convenience, not a control — the gate is
+          PLATFORM_ADMIN_PIN, and with that unset every route below 404s at
+          the API and the screens bounce straight back to the login.
+          
+          It also sits deliberately outside /admin: that prefix is a venue's
+          own staff, scoped to one bar by a StaffUser row, whereas this tier
+          reaches every venue's deck and answers to no venue at all. */}
+      <Route path="/platform" element={<PlatformLogin />} />
+      <Route path="/platform/venues" element={<PlatformVenuePicker />} />
+      <Route path="/platform/:slug/cards" element={<PlatformCards />} />
 
       {/* Anything else — including the pre-index /order and /auth links that
           may be sitting in someone's history — goes to the index, which is

@@ -1967,3 +1967,134 @@ input {
   text-decoration: line-through;
   color: var(--text-dim);
 }
+
+/* ---- platform console (/platform) -------------------------------------
+   The operator tier: card decks, one venue at a time. Sits on the wide shell
+   with the tablet, but this is a laptop screen rather than a mounted tablet,
+   so the touch targets are ordinary rather than oversized — except the emoji
+   tiles, which are a visual pick and want the room. */
+
+.platform-login {
+  max-width: 340px;
+  margin: 48px auto;
+}
+
+.platform-login h1 {
+  margin: 0 0 24px;
+  font-size: 1.4rem;
+}
+
+.platform-banner {
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin: 0 0 18px;
+}
+
+.platform-banner-ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.platform-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px 22px;
+  margin-bottom: 24px;
+  background: var(--surface);
+}
+
+.platform-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  margin: 16px 0;
+}
+
+.platform-row .field-label {
+  flex: 1 1 180px;
+}
+
+.tag-capture input {
+  /* A tag ID is an opaque hex string read character by character when
+     something has gone wrong. Proportional type makes that needlessly hard. */
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* The emoji picker. Auto-fill rather than a fixed column count: the same grid
+   serves the wide add-a-card panel and the narrower inline row editor. */
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  margin: 12px 0 20px;
+}
+
+.emoji-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+  position: relative;
+}
+
+.emoji-tile-glyph {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.emoji-tile-word {
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.emoji-tile-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Taken entries stay visible and stay legible — an operator hunting OCTOPUS
+   has to be able to read that it is already card 3, which a 0.35 opacity
+   wash would take away. Dimmed enough to drop out of the scan, not enough to
+   become unreadable. */
+.emoji-tile-taken {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.emoji-tile-taken-flag {
+  font-size: 0.6rem;
+  color: var(--text-dim);
+}
+
+.platform-deck {
+  width: 100%;
+}
+
+.platform-code {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.platform-token {
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+.platform-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.platform-editor {
+  background: var(--bg);
+  padding: 16px 18px 20px;
+}

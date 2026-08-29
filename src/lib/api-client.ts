@@ -10,7 +10,12 @@ import type {
   OrderOut,
   OrderSummary,
   PatronMe,
+  PlatformCard,
+  PlatformCardPatch,
+  PlatformStation,
+  PlatformVenue,
   StaffOut,
+  TokenLabelOption,
   VenuePublic,
   VenueSummary,
 } from './types'
@@ -24,6 +29,7 @@ const BASE_URL =
 
 export const PATRON_TOKEN_KEY = 'coaster-patron-token'
 export const STAFF_TOKEN_KEY = 'coaster-staff-token'
+export const PLATFORM_TOKEN_KEY = 'coaster-platform-token'
 
 export class ApiError extends Error {
   status: number
@@ -64,6 +70,15 @@ function patronRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 function staffRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   return request<T>(path, withAuth(STAFF_TOKEN_KEY, options))
+}
+
+// Its own storage key, not a reuse of STAFF_TOKEN_KEY. The two tokens carry
+// different `kind` claims and the backend rejects one where the other is
+// expected, so sharing a slot would mean a tablet session silently evicting
+// an operator session and vice versa — on the same laptop, that is a logout
+// nobody asked for and cannot explain.
+function platformRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return request<T>(path, withAuth(PLATFORM_TOKEN_KEY, options))
 }
 
 // One surface for every backend call the frontend makes — see docs/API.md
@@ -219,5 +234,37 @@ export const api = {
   unEightySixModifierOption: (slug: string, optionId: string) =>
     staffRequest<AdminModifierOptionOut>(`/admin/venues/${slug}/modifier-options/${optionId}/un-eighty-six`, {
       method: 'POST',
+    }),
+
+  // ---- platform console (/platform) ------------------------------------
+  //
+  // Reachable only by typing the URL: nothing in the app links here, by
+  // request. That is convenience, not the gate — the PIN is the gate, and
+  // the backend rate-limits it.
+  platformLogin: (pin: string) =>
+    publicRequest<{ token: string }>('/platform/login', {
+      method: 'POST',
+      body: JSON.stringify({ pin }),
+    }),
+  listPlatformVenues: () => platformRequest<PlatformVenue[]>('/platform/venues'),
+  listPlatformCards: (slug: string) =>
+    platformRequest<PlatformCard[]>(`/platform/venues/${slug}/cards`),
+  listPlatformStations: (slug: string) =>
+    platformRequest<PlatformStation[]>(`/platform/venues/${slug}/stations`),
+  /** The curated pool, annotated with what this venue has already spent. */
+  listTokenLabels: (slug: string) =>
+    platformRequest<TokenLabelOption[]>(`/platform/venues/${slug}/token-labels`),
+  createCard: (
+    slug: string,
+    body: { tag_id: string; token_label: string; short_code?: string; station_id?: string | null },
+  ) =>
+    platformRequest<PlatformCard>(`/platform/venues/${slug}/cards`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateCard: (slug: string, cardId: string, patch: PlatformCardPatch) =>
+    platformRequest<PlatformCard>(`/platform/venues/${slug}/cards/${cardId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     }),
 }

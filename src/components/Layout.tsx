@@ -15,6 +15,10 @@ import { adminPath, venuePath } from '../lib/venue'
  * bartender tapping the wordmark must never land in the patron ordering flow.
  */
 function homeFor(pathname: string, slug: string | undefined): string {
+  // The console's own home is its venue list, never the patron index — an
+  // operator tapping the wordmark mid-provisioning wants the other bar, not
+  // to be dropped into the ordering flow.
+  if (pathname.startsWith('/platform')) return '/platform/venues'
   if (pathname.startsWith('/admin')) return slug ? adminPath(slug, '/queue') : '/admin'
   if (slug) return venuePath(slug, '/order')
   return '/'
@@ -29,7 +33,8 @@ export function Layout({
   const { slug } = useParams<{ slug: string }>()
   // Patron screens only. A bartender's tablet is a shared device with a staff
   // PIN session — a patron account menu there would be someone else's account.
-  const showAccount = !!slug && !pathname.startsWith('/admin')
+  const isPlatform = pathname.startsWith('/platform')
+  const showAccount = !!slug && !pathname.startsWith('/admin') && !isPlatform
   // Only on the index. Staff arrive at the root like anyone else, so the way
   // through to the tablet belongs in the header where it's visible without
   // scrolling past every bar in the list — and nowhere else, since inside a
@@ -38,7 +43,9 @@ export function Layout({
   // The tablet is the one screen not meant to read as a phone: it's mounted
   // or held at arm's length behind a bar, so it gets the wide shell and the
   // queue can use real screen width instead of a 480px patron column.
-  const isAdmin = pathname.startsWith('/admin')
+  // The console gets the wide shell for the same reason the tablet does: a
+  // deck listing and a 37-tile emoji grid are not a 480px phone column.
+  const isAdmin = pathname.startsWith('/admin') || isPlatform
 
   return (
     <div className={isAdmin ? 'app-shell app-shell-wide' : 'app-shell'}>
