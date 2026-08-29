@@ -1,6 +1,11 @@
 import type {
+  AdminMenuItemOut,
+  AdminModifierGroupOut,
+  AdminModifierOptionOut,
   AdminOrderOut,
+  AmendDecision,
   CheckoutLookup,
+  EightySixScope,
   Menu,
   OrderOut,
   OrderSummary,
@@ -10,7 +15,12 @@ import type {
   VenueSummary,
 } from './types'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+// Falls back to whatever host the page itself was loaded from (with the
+// backend's port) rather than a hardcoded 'localhost' — so the same build
+// works when opened via 127.0.0.1, a LAN IP from a phone, etc. without
+// per-network configuration.
+const BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8000`
 
 export const PATRON_TOKEN_KEY = 'coaster-patron-token'
 export const STAFF_TOKEN_KEY = 'coaster-staff-token'
@@ -124,7 +134,9 @@ export const api = {
    */
   createOrder: (
     slug: string,
-    items: { menu_item_id: string; quantity: number }[],
+    // Selections travel as chosen keys only — never prices. The server
+    // re-prices every one of them from the venue's own menu config.
+    items: { menu_item_id: string; quantity: number; modifiers?: Record<string, boolean | string> }[],
     tipMode: string,
     tipValue?: number,
     card?: { token: string; setDefault: boolean },
@@ -143,6 +155,12 @@ export const api = {
   /** Refuses with 409 and a patron-facing reason if it's too late. */
   cancelOrder: (orderId: string) =>
     patronRequest<OrderOut>(`/patron/orders/${orderId}/cancel`, { method: 'POST' }),
+  /** The patron's reply to an 86: drop the affected line(s), or swap them. */
+  amendOrder: (orderId: string, decisions: AmendDecision[]) =>
+    patronRequest<OrderOut>(`/patron/orders/${orderId}/amend`, {
+      method: 'POST',
+      body: JSON.stringify({ decisions }),
+    }),
   /** This patron's orders across every venue, newest first. */
   listMyOrders: (scope: 'live' | 'past' | 'all') =>
     patronRequest<OrderSummary[]>(`/patron/orders?scope=${scope}`),
@@ -167,5 +185,39 @@ export const api = {
     staffRequest<{ status: string }>(`/admin/venues/${slug}/orders/${orderId}/void`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
+    }),
+  markOrderCollected: (slug: string, orderId: string) =>
+    staffRequest<{ status: string }>(`/admin/venues/${slug}/orders/${orderId}/mark-collected`, {
+      method: 'POST',
+    }),
+
+  /** The 86/un-86 picker's read surface — every item and its modifiers, active or not. */
+  getCatalog: (slug: string) => staffRequest<AdminMenuItemOut[]>(`/admin/venues/${slug}/catalog`),
+  eightySixMenuItem: (slug: string, menuItemId: string, reason: string, scope: EightySixScope, orderId?: string) =>
+    staffRequest<AdminOrderOut[]>(`/admin/venues/${slug}/menu-items/${menuItemId}/eighty-six`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, scope, order_id: orderId }),
+    }),
+  unEightySixMenuItem: (slug: string, menuItemId: string) =>
+    staffRequest<AdminMenuItemOut>(`/admin/venues/${slug}/menu-items/${menuItemId}/un-eighty-six`, {
+      method: 'POST',
+    }),
+  eightySixModifierGroup: (slug: string, groupId: string, reason: string, scope: EightySixScope, orderId?: string) =>
+    staffRequest<AdminOrderOut[]>(`/admin/venues/${slug}/modifier-groups/${groupId}/eighty-six`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, scope, order_id: orderId }),
+    }),
+  unEightySixModifierGroup: (slug: string, groupId: string) =>
+    staffRequest<AdminModifierGroupOut>(`/admin/venues/${slug}/modifier-groups/${groupId}/un-eighty-six`, {
+      method: 'POST',
+    }),
+  eightySixModifierOption: (slug: string, optionId: string, reason: string, scope: EightySixScope, orderId?: string) =>
+    staffRequest<AdminOrderOut[]>(`/admin/venues/${slug}/modifier-options/${optionId}/eighty-six`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, scope, order_id: orderId }),
+    }),
+  unEightySixModifierOption: (slug: string, optionId: string) =>
+    staffRequest<AdminModifierOptionOut>(`/admin/venues/${slug}/modifier-options/${optionId}/un-eighty-six`, {
+      method: 'POST',
     }),
 }

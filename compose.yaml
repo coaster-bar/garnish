@@ -16,4 +16,14 @@ services:
       # host bind mount above.
       - /app/node_modules
     environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      # No default here, and deliberately not `${VITE_API_BASE_URL:-...}`:
+      # a mapping-form default is still a real (if empty) process env var
+      # inside the container, and Vite's own .env-file loading treats any
+      # *set* process env as an override — even an empty one — so a forced
+      # default would silently outrank frontend/.env.local. This bare-name
+      # array form instead passes VITE_API_BASE_URL through only if it's
+      # set in the shell running `docker compose up`; otherwise the
+      # container sees nothing, and Vite falls through to .env.local, and
+      # then to api-client.ts's own runtime default (same host the page was
+      # loaded from — localhost in Chrome, the LAN IP from a phone).
+      - VITE_API_BASE_URL

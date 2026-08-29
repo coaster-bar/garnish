@@ -171,10 +171,24 @@ input {
   color: var(--accent-text);
 }
 
+/* Solid, not outline — this is the primary action of whatever confirm modal
+   it's in (e.g. the 86/cancel panel's "86 it"/"Cancel it"), so it gets the
+   same filled weight .btn-primary gets elsewhere, just in the danger color
+   instead of the accent orange. */
 .btn-danger {
-  background: transparent;
-  color: var(--danger);
-  border: 1px solid var(--danger);
+  background: var(--danger);
+  color: #fff;
+  border: none;
+}
+
+/* The "actually, never mind" answer next to a .btn-danger or .btn-primary —
+   present as a real button (equal height, same row) without competing for
+   attention: no fill, no accent or danger color, just the border every
+   other neutral control on the page already uses. */
+.btn-secondary {
+  background: none;
+  color: var(--text);
+  border: 1px solid var(--border);
 }
 
 .btn-lg {
@@ -194,17 +208,92 @@ input {
 }
 
 .menu-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   padding: 14px 0;
   border-bottom: 1px solid var(--border);
 }
 
+/* The name/price/stepper line. Its own element so the optional description
+   below can span the full width instead of sharing the row with a
+   fixed-width stepper. A row with no description is visually unchanged:
+   this holds exactly what .menu-row used to. */
+.menu-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Indented to start under the drink name rather than under its picture:
+   44px thumb + 10px gap + 22px number column + 10px gap. The gutter is the
+   same width on every row because an imageless item still renders the thumb
+   box (see .menu-thumb-empty), so this can't drift row to row.
+
+   Clamped rather than left to run: a description is a line or two of colour
+   next to a drink, and once these are sold placements the only thing
+   stopping an advertiser from writing a paragraph is right here. The text
+   is never truncated in the data, only in the display. */
+.menu-desc {
+  margin: 6px 0 0;
+  padding-left: 86px;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+/* Emphasis inside a description reads as the writer's, not as a second name
+   — the drink's own name is the bold thing on the row, so bold here only
+   gets the body colour lifted to full strength rather than a heavier weight
+   fighting it. */
+.menu-desc strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* There is no global <a> rule in this stylesheet — every other link in the
+   app is a .btn or a styled component — so a link inside a description would
+   otherwise arrive in default browser blue, which is the one colour not in
+   the palette.
+
+   Held to the same lift as bold rather than given orange and an underline.
+   Orange means "tap this" everywhere else in the app, and spending it on a
+   brand's link inside a drink description would make the loudest thing on
+   the menu row the advertisement rather than the drink. Deliberately quiet
+   until there's a decision about what a placement is allowed to look like;
+   the renderer supports links either way. */
+.menu-desc a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.menu-desc code {
+  font-size: 0.95em;
+}
+
 .menu-row-info {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
+  /* The row's controls are fixed-width; the name is what has to give when a
+     long drink meets a narrow phone. */
+  min-width: 0;
+}
+
+/* Item art. An imageless item renders the same box empty rather than
+   collapsing it, so the numbers and names stay in one column down the menu. */
+.menu-thumb {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: var(--radius);
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+.menu-thumb-empty {
+  border: 1px dashed var(--border);
 }
 
 .menu-number {
@@ -280,11 +369,131 @@ input {
   padding: 0;
 }
 
+/* One drink and its units. The border moved here from .cart-row so a group
+   with per-unit lines under it is separated from the next drink, not from its
+   own first unit. */
+.cart-group {
+  border-bottom: 1px solid var(--border);
+}
+
 .cart-row {
   display: flex;
   justify-content: space-between;
   padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+}
+
+/* The units of one drink, indented under their summary line. Only rendered
+   for a drink that can be customized — most of a menu can't be, and a list of
+   identical unit rows under every lager would be noise. */
+.unit-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--border);
+}
+
+.unit-row {
+  padding: 6px 0 10px;
+}
+
+.unit-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+/* What makes one marg tellable from the other. */
+.unit-ordinal {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.unit-price {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pushed to the far end so it can't be hit while reaching for a dropdown. */
+.unit-remove {
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+.unit-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Read-only rendering of the same selections, for a locked checkout. */
+.unit-summary {
+  margin: 6px 0 0;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.mod-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  /* The whole row is the label, so the tap target is the words and the box
+     together rather than a 13px square on a phone at 1am. */
+  cursor: pointer;
+}
+
+.mod-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.mod-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mod-label {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  flex: none;
+  /* Enough that two groups on the same drink ("Spirit" over "Ice") line their
+     selects up instead of stepping sideways by the width of a word. Longer
+     labels than this push past it and are still readable — the floor is what
+     stops short ones from looking ragged. */
+  min-width: 58px;
+}
+
+.mod-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+/* What a surcharge looks like next to a toggle. Choices carry theirs inside
+   the option text instead, since it differs per option. */
+.mod-delta {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The build, on a receipt line and on a bartender's ticket. Same treatment in
+   both places on purpose — the patron and the person making the drink should
+   be reading the same words. */
+.receipt-mods,
+.order-item-mods {
+  display: block;
+  color: var(--text-dim);
+  font-size: 0.85rem;
 }
 
 .tip-section h2 {
@@ -500,7 +709,7 @@ input {
   border-bottom: 1px solid var(--border);
 }
 
-/* Armed 86 is a mode, not a per-card button, so it needs to read as one
+/* Armed cancel is a mode, not a per-card button, so it needs to read as one
    unmistakably: it changes what every tap on the two lists below does until
    it's used once or tapped off again. */
 .void-toggle {
@@ -554,6 +763,11 @@ input {
 
 .order-card-muted {
   opacity: 0.55;
+}
+
+.order-card-actions {
+  display: flex;
+  gap: 12px;
 }
 
 .order-card-header {
@@ -721,6 +935,288 @@ input {
   margin-top: 20px;
   color: var(--text-dim);
   font-size: 0.9rem;
+}
+
+/* A visible section, not tucked into a <details> like past/uncollected —
+   this bucket means a patron is actively waiting on a decision. */
+.reconfirm-section {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+
+.reconfirm-hint {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  margin: 0 0 14px;
+}
+
+.order-card-reconfirm {
+  border-color: var(--accent);
+}
+
+.order-item-eightysixed {
+  text-decoration: line-through;
+  opacity: 0.8;
+}
+
+.order-card-reconfirm .order-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Step one of the ticket-cancel flow: big buttons, one per drink plus
+   "Whole order" — sized for a bartender's thumb, not a mouse pointer, since
+   the whole point of this screen is being hard to fumble mid-shift. */
+.cancel-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  padding: 20px;
+}
+
+.cancel-picker {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cancel-picker h3 {
+  margin: 0;
+}
+
+.cancel-picker-hint {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.cancel-picker-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cancel-picker-btn {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  padding: 18px 20px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Which drink an ingredient button belongs to — "Reposado" alone doesn't say
+   whose tequila it is on a ticket with two different cocktails. */
+.cancel-picker-btn-sub {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.cancel-picker-btn:active {
+  transform: scale(0.98);
+}
+
+/* Cancelling the whole order is a bigger deal than dropping one drink —
+   danger-tinted and set apart from the per-drink rows rather than just
+   another item in the same list. */
+.cancel-picker-btn-order {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+  margin-top: 4px;
+}
+
+.eightysix-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  padding: 20px;
+}
+
+.eightysix-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.eightysix-panel h3 {
+  margin: 0;
+}
+
+/* Stands in for the reason field on a catalog-item cancel — there's nothing
+   to type, since every one of these sends the same "out of stock" message. */
+.eightysix-copy {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.eightysix-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.eightysix-panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* Same width and height for both — a shared min-width so "86 it"/"Cancel
+   it" and "Never mind" match regardless of which text is actually longer,
+   and a matching transparent border on the danger button so its lack of a
+   real border (unlike .btn-secondary's) doesn't leave it 2px smaller under
+   box-sizing: border-box. */
+.eightysix-panel-actions .btn {
+  min-width: 130px;
+}
+
+.eightysix-panel-actions .btn-danger {
+  border: 1px solid transparent;
+}
+
+.catalog-panel {
+  margin-top: 12px;
+}
+
+/* An actual <table>. border-collapse is the whole point: two adjacent cells'
+   top borders merge into one continuous rule instead of drawing as separate
+   segments, and the browser's own table layout sizes the name/action
+   columns once, consistently, across every row — no grid-gap math, no
+   padding accumulating differently at different nesting depths, no manual
+   column-width bookkeeping to get subtly wrong. */
+.catalog-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+}
+
+.catalog-cell-name {
+  padding: 7px 16px 7px 0;
+  text-align: left;
+}
+
+.catalog-cell-action {
+  padding: 7px 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Same fix as .eightysix-panel-actions .link-button: the base .link-button
+   is built to stand alone under a card (display:block, margin-top:24px),
+   which inside a table cell just pushes "86" down out of line with the name
+   next to it instead of centering in the row. */
+.catalog-cell-action .link-button {
+  display: inline;
+  margin: 0;
+}
+
+.catalog-section-heading {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  padding-top: 20px;
+  text-align: left;
+}
+
+.catalog-table tr:first-child .catalog-section-heading {
+  padding-top: 6px;
+}
+
+.catalog-row-depth-0 .catalog-cell-name {
+  font-weight: 600;
+}
+
+/* One rule under the summary, and one between each drink's (or spirit's)
+   whole block and the next. Both cells of a depth-0 row get the border;
+   border-collapse is what turns the two into one line instead of two. */
+.catalog-row-depth-0 td {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.catalog-row-depth-1 .catalog-cell-name {
+  padding-left: 22px;
+  color: var(--text-dim);
+  font-size: 0.92rem;
+}
+
+.catalog-row-depth-2 .catalog-cell-name {
+  padding-left: 44px;
+  color: var(--text-dim);
+  font-size: 0.86rem;
+}
+
+/* The struck-through name and its reason stack, so the reason reads as a
+   caption under what it explains rather than competing with the Un-86
+   button for the same line. */
+.catalog-inactive {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.catalog-reason {
+  text-decoration: none;
+  font-style: italic;
+  color: var(--text-dim);
+  font-size: 0.8rem;
+}
+
+/* A real pill, not a plain text link — restoring an item is the answer to
+   the struck-through row right next to it, and it earns a shape and a color
+   (success green, not danger red) rather than reading as one more line of
+   text in the row. */
+.catalog-un86-btn {
+  background: none;
+  border: 1px solid var(--success);
+  color: var(--success);
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+
+.catalog-un86-btn:hover {
+  background: var(--success-soft);
 }
 
 .status-badge {
@@ -900,11 +1396,33 @@ input {
 
 .venue-link {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 12px;
   padding: 16px 4px;
   text-decoration: none;
   color: var(--text);
+}
+
+/* The venue's own column, so name/address/flag still stack beside the photo. */
+.venue-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+/* Wider than it is tall — a storefront reads as a place, not a portrait. */
+.venue-thumb {
+  width: 72px;
+  height: 54px;
+  flex: none;
+  border-radius: var(--radius);
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+.venue-thumb-empty {
+  border: 1px dashed var(--border);
 }
 
 .venue-name {
@@ -1402,4 +1920,50 @@ input {
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 0.9rem;
+}
+
+/* The patron's reply to an 86 — see routes/patron/OrderStatus.tsx. Left-
+   aligned and boxed, same weight as .cancel-confirm, since this is the same
+   kind of moment: something changed and a decision is needed before the
+   order moves again. */
+.amend-panel {
+  text-align: left;
+  margin: 28px 0;
+}
+
+.amend-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.amend-item-name {
+  margin: 0;
+  font-weight: 700;
+}
+
+.amend-item-reason {
+  margin: 4px 0 12px;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+
+.amend-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.amend-swap-picker {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+/* A dropped line on the resolved receipt: still listed (never removed — the
+   reason survives with it), just visibly not part of the charge. */
+.receipt-line-eightysixed {
+  text-decoration: line-through;
+  color: var(--text-dim);
 }

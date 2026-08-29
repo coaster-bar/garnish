@@ -78,9 +78,16 @@ export function VenueSearch({ to, requireOrdering = false }: Props) {
             const closed = requireOrdering && !venue.web_ordering_enabled
             const inner = (
               <>
-                <span className="venue-name">{venue.name}</span>
-                {venue.address && <span className="venue-address">{venue.address}</span>}
-                {closed && <span className="venue-flag">Not taking orders right now</span>}
+                {venue.image_url ? (
+                  <img className="venue-thumb" src={venue.image_url} alt="" loading="lazy" />
+                ) : (
+                  <div className="venue-thumb venue-thumb-empty" aria-hidden="true" />
+                )}
+                <span className="venue-text">
+                  <span className="venue-name">{venue.name}</span>
+                  {venue.address && <span className="venue-address">{venue.address}</span>}
+                  {closed && <span className="venue-flag">Not taking orders right now</span>}
+                </span>
               </>
             )
             return (

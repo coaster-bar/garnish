@@ -3,7 +3,9 @@ import { useParams } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, api } from '../../lib/api-client'
-import type { OrderOut } from '../../lib/types'
+import { describeSelections, isCustomizable, resolveSelections, unitPriceCents } from '../../lib/modifiers'
+import type { Selections } from '../../lib/modifiers'
+import type { AmendDecision, Menu, MenuItem, OrderOut } from '../../lib/types'
 
 // 30s. Long enough to be kind to a phone in a pocket, and honest about where
 // the real notification lives: the drink-is-ready message arrives by SMS
@@ -14,8 +16,14 @@ const POLL_MS = 30000
 // change without staff action, so there's no point holding the connection open.
 const TERMINAL_STATUSES = new Set(['completed', 'uncollected', 'voided'])
 
+// One eightysixed line's pending decision, keyed by order_item_id. `swap`
+// carries which replacement and what was picked for it, kept in the same
+// {key: value} shape the cart already uses — resolved server-side, same as
+// checkout.
+type Decision = { action: 'drop' } | { action: 'swap'; menuItemId: string; selections: Selections }
+
 export function OrderStatus() {
-  const { orderId } = useParams()
+  const { slug, orderId } = useParams()
   const [order, setOrder] = useState<OrderOut | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -23,6 +31,15 @@ export function OrderStatus() {
   // A refusal from the server rather than a field error: by the time it
   // arrives, the bartender has already started, and the patron needs telling.
   const [refusal, setRefusal] = useState<string | null>(null)
+
+  // Amend flow (awaiting_reconfirm only). `menu` is fetched lazily — most
+  // orders never reach this state, so there's no reason to load a
+  // replacement picker's data on every page view.
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [decisions, setDecisions] = useState<Record<string, Decision>>({})
+  const [swapPickerFor, setSwapPickerFor] = useState<string | null>(null)
+  const [amending, setAmending] = useState(false)
+  const [amendError, setAmendError] = useState<string | null>(null)
 
   // Polls while the order is still live — no push/websocket channel yet, and
   // SMS is the only real-time notification path anyway (spec §8: Safari
@@ -53,6 +70,12 @@ export function OrderStatus() {
     }
   }, [orderId])
 
+  useEffect(() => {
+    if (order?.status === 'awaiting_reconfirm' && slug && !menu) {
+      api.getMenu(slug).then(setMenu).catch(() => {})
+    }
+  }, [order?.status, slug, menu])
+
   if (notFound) {
     return (
       <Layout title="Order">
@@ -70,6 +93,9 @@ export function OrderStatus() {
   }
 
   const tokenEmoji = order.token_label?.split(' ')[0]
+  const eightysixedItems = order.items.filter((i) => i.status === 'eightysixed')
+  const allByMenuItem: MenuItem[] = menu ? menu.sections.flatMap((s) => s.items) : []
+  const menuItemsById = new Map(allByMenuItem.map((m) => [m.id, m]))
 
   async function cancel() {
     if (cancelling) return
@@ -93,6 +119,51 @@ export function OrderStatus() {
     }
   }
 
+  function setDrop(orderItemId: string) {
+    setSwapPickerFor(null)
+    setDecisions((d) => ({ ...d, [orderItemId]: { action: 'drop' } }))
+  }
+
+  function openSwapPicker(orderItemId: string) {
+    setSwapPickerFor(swapPickerFor === orderItemId ? null : orderItemId)
+  }
+
+  function pickReplacement(orderItemId: string, menuItem: MenuItem) {
+    setDecisions((d) => ({
+      ...d,
+      [orderItemId]: { action: 'swap', menuItemId: menuItem.id, selections: resolveSelections(menuItem, {}) },
+    }))
+  }
+
+  function setSwapSelection(orderItemId: string, groupKey: string, value: boolean | string) {
+    setDecisions((d) => {
+      const current = d[orderItemId]
+      if (current?.action !== 'swap') return d
+      return { ...d, [orderItemId]: { ...current, selections: { ...current.selections, [groupKey]: value } } }
+    })
+  }
+
+  async function confirmAmend() {
+    setAmendError(null)
+    const missing = eightysixedItems.some((i) => !decisions[i.id])
+    if (missing) return
+    setAmending(true)
+    try {
+      const body: AmendDecision[] = eightysixedItems.map((i) => {
+        const decision = decisions[i.id]
+        if (decision.action === 'drop') return { order_item_id: i.id, action: 'drop' }
+        return { order_item_id: i.id, action: 'swap', menu_item_id: decision.menuItemId, modifiers: decision.selections }
+      })
+      setOrder(await api.amendOrder(order!.id, body))
+      setDecisions({})
+      setSwapPickerFor(null)
+    } catch (err) {
+      setAmendError(err instanceof ApiError ? err.message : 'Could not save that.')
+    } finally {
+      setAmending(false)
+    }
+  }
+
   return (
     <Layout title="Order status">
       <div className="order-status">
@@ -113,6 +184,120 @@ export function OrderStatus() {
           <p className="empty-state">
             This order wasn't collected. Check with the bar.
           </p>
+        ) : order.status === 'awaiting_reconfirm' ? (
+          <div className="amend-panel">
+            <p className="waiting-copy">Something in your order isn't available. Take a second to decide:</p>
+            {eightysixedItems.map((item) => {
+              const decision = decisions[item.id]
+              return (
+                <div key={item.id} className="amend-item">
+                  <p className="amend-item-name">
+                    {item.quantity}× {item.name}
+                  </p>
+                  <p className="amend-item-reason">{item.eightysixed_reason}</p>
+                  <div className="amend-item-actions">
+                    <button
+                      className={decision?.action === 'drop' ? 'btn btn-primary' : 'btn'}
+                      onClick={() => setDrop(item.id)}
+                    >
+                      Remove this drink
+                    </button>
+                    <button
+                      className={decision?.action === 'swap' ? 'btn btn-primary' : 'btn'}
+                      onClick={() => openSwapPicker(item.id)}
+                    >
+                      Choose something else
+                    </button>
+                  </div>
+
+                  {swapPickerFor === item.id && (
+                    <div className="amend-swap-picker">
+                      {!menu ? (
+                        <p className="empty-state">Loading menu…</p>
+                      ) : (
+                        <select
+                          className="mod-select"
+                          value={decision?.action === 'swap' ? decision.menuItemId : ''}
+                          onChange={(e) => {
+                            const chosen = menuItemsById.get(e.target.value)
+                            if (chosen) pickReplacement(item.id, chosen)
+                          }}
+                        >
+                          <option value="" disabled>
+                            Pick a drink
+                          </option>
+                          {allByMenuItem.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} — ${(m.price_cents / 100).toFixed(2)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {decision?.action === 'swap' &&
+                        (() => {
+                          const chosen = menuItemsById.get(decision.menuItemId)
+                          if (!chosen || !isCustomizable(chosen)) return null
+                          return (
+                            <div className="unit-options">
+                              {(chosen.modifiers?.groups ?? []).map((group) => {
+                                const id = `amend-${item.id}-${group.key}`
+                                const resolved = decision.selections
+                                if (group.type === 'toggle') {
+                                  return (
+                                    <label key={group.key} className="mod-toggle" htmlFor={id}>
+                                      <input
+                                        id={id}
+                                        type="checkbox"
+                                        checked={resolved[group.key] === true}
+                                        onChange={(e) => setSwapSelection(item.id, group.key, e.target.checked)}
+                                      />
+                                      <span>{group.label}</span>
+                                    </label>
+                                  )
+                                }
+                                return (
+                                  <div key={group.key} className="mod-choice">
+                                    <label className="mod-label" htmlFor={id}>
+                                      {group.label}
+                                    </label>
+                                    <select
+                                      id={id}
+                                      className="mod-select"
+                                      value={String(resolved[group.key] ?? '')}
+                                      onChange={(e) => setSwapSelection(item.id, group.key, e.target.value)}
+                                    >
+                                      {group.options.map((option) => (
+                                        <option key={option.key} value={option.key}>
+                                          {option.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )
+                              })}
+                              <p className="unit-summary">
+                                {describeSelections(chosen, decision.selections).join(' · ')} — $
+                                {(unitPriceCents(chosen, decision.selections) / 100).toFixed(2)}
+                              </p>
+                            </div>
+                          )
+                        })()}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+
+            {amendError && <p className="field-error">{amendError}</p>}
+            <button
+              className="btn btn-primary"
+              disabled={amending || eightysixedItems.some((i) => !decisions[i.id])}
+              onClick={confirmAmend}
+            >
+              {amending ? 'Saving…' : 'Confirm'}
+            </button>
+          </div>
         ) : (
           <p className="waiting-copy">Sit tight — we'll text you when it's ready.</p>
         )}
@@ -154,12 +339,19 @@ export function OrderStatus() {
         <div className="receipt">
           <h2>Receipt</h2>
           <ul>
-            {order.items.map((i, idx) => (
-              <li key={idx}>
+            {order.items.map((i) => (
+              <li key={i.id} className={i.status === 'eightysixed' ? 'receipt-line-eightysixed' : undefined}>
                 <span>
                   {i.quantity}× {i.name}
+                  {/* How it was actually built. On the receipt because the
+                      line price already reflects it — a patron charged $14
+                      for a $12 marg is owed the word "Reposado". */}
+                  {i.modifier_labels.length > 0 && (
+                    <span className="receipt-mods">{i.modifier_labels.join(' · ')}</span>
+                  )}
+                  {i.status === 'eightysixed' && <span className="receipt-mods">{i.eightysixed_reason}</span>}
                 </span>
-                <span>${((i.unit_price_cents * i.quantity) / 100).toFixed(2)}</span>
+                <span>{i.status === 'eightysixed' ? '—' : `$${((i.unit_price_cents * i.quantity) / 100).toFixed(2)}`}</span>
               </li>
             ))}
           </ul>

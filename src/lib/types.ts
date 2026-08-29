@@ -5,6 +5,8 @@ export type VenueSummary = {
   name: string
   slug: string
   address: string | null
+  /** Storefront photo, or null — a venue lists and orders fine without one. */
+  image_url: string | null
   web_ordering_enabled: boolean
 }
 
@@ -20,13 +22,59 @@ export type VenuePublic = {
   age_gate_minimum: number
 }
 
+/** One choice inside a `choice` group — a specific tequila, say. */
+export type ModifierOption = {
+  key: string
+  label: string
+  /** Added to the drink's base price when this option is the one picked. */
+  price_delta_cents: number
+}
+
+/**
+ * One customization control on one drink. Mirrors ModifierGroupOut.
+ *
+ * `default` is the house build — what the drink is when nobody touches
+ * anything — and is a boolean for a toggle, an option key for a choice.
+ *
+ * `label_on`/`label_off` are the bartender's words for a toggle, not the
+ * patron's: the control is labelled `label`, but the ticket says "No salt".
+ */
+export type ModifierGroup = {
+  key: string
+  label: string
+  type: 'toggle' | 'choice'
+  default: boolean | string | null
+  label_on: string | null
+  label_off: string | null
+  /** Toggles only: what turning it on costs. */
+  price_delta_cents: number
+  /** Choices only. */
+  options: ModifierOption[]
+}
+
+export type ModifierConfig = { groups: ModifierGroup[] }
+
 export type MenuItem = {
   id: string
   number: number
   name: string
+  /**
+   * Optional blurb, in the inline Markdown subset lib/markdown.tsx renders —
+   * never HTML, and never rendered as HTML. Null on most items: a drink is
+   * fully orderable without one.
+   */
   description: string | null
   price_cents: number
   category: string | null
+  /** Item art, or null. Never required for an item to be orderable. */
+  image_url: string | null
+  /**
+   * How this drink can be customized, or null for one that can't be — which
+   * is most of them, and is also what a venue's malformed config degrades to.
+   * The prices in here are for previewing a total; the server re-prices every
+   * selection from its own copy when the order is placed.
+   */
+  modifiers: ModifierConfig | null
 }
 
 /** One heading on the menu. `key` is the anchor id; `label` is the venue's. */
@@ -69,7 +117,19 @@ export type OrderStatusValue =
   | 'awaiting_reconfirm'
   | 'voided'
 
-export type OrderItemOut = { name: string; quantity: number; unit_price_cents: number }
+export type OrderItemOut = {
+  /** Names a line in an amend decision — which eightysixed row a drop/swap applies to. */
+  id: string
+  name: string
+  quantity: number
+  /** Base price plus whatever the chosen modifiers added, as one number. */
+  unit_price_cents: number
+  /** How it was built, in the bartender's words: ["Vela Reposado", "No salt"]. */
+  modifier_labels: string[]
+  status: 'ordered' | 'served' | 'eightysixed'
+  /** Set only once status === 'eightysixed' — why this line was dropped. */
+  eightysixed_reason: string | null
+}
 
 export type OrderOut = {
   id: string
@@ -98,10 +158,34 @@ export type OrderSummary = {
   created_at: string
   venue_name: string
   venue_slug: string
-  items: { name: string; quantity: number }[]
+  items: { name: string; quantity: number; modifier_labels: string[] }[]
 }
 
 export type StaffOut = { id: string; name: string }
+
+/** One entry of an order item's frozen modifiers snapshot. `key`/`value`
+ * resolve against the catalog's modifier_groups/options — see how the
+ * ticket-cancel picker in admin/Queue.tsx uses this to offer "just the
+ * Reposado", not just the whole drink. */
+export type AdminOrderItemModifierOut = {
+  key: string
+  label: string
+  type: 'toggle' | 'choice'
+  value: boolean | string
+  value_label: string
+  price_delta_cents: number
+}
+
+export type AdminOrderItemOut = {
+  id: string
+  menu_item_id: string
+  name: string
+  quantity: number
+  modifier_labels: string[]
+  modifiers: AdminOrderItemModifierOut[]
+  status: 'ordered' | 'served' | 'eightysixed'
+  eightysixed_reason: string | null
+}
 
 export type AdminOrderOut = {
   id: string
@@ -109,7 +193,54 @@ export type AdminOrderOut = {
   status: OrderStatusValue
   tip_cents: number
   total_cents: number
-  items: { name: string; quantity: number }[]
+  items: AdminOrderItemOut[]
   token_label: string | null
   binding_id: string | null
+  /** When this order was pulled into awaiting_reconfirm, or null. */
+  reconfirm_requested_at: string | null
+}
+
+/** Scope for an 86 action — see backend/app/schemas/admin.py EightySixIn. */
+export type EightySixScope = 'venue' | 'ticket'
+
+export type AdminModifierOptionOut = {
+  id: string
+  key: string
+  label: string
+  price_delta_cents: number
+  active: boolean
+  eightysixed_reason: string | null
+}
+
+export type AdminModifierGroupOut = {
+  id: string
+  key: string
+  type: 'toggle' | 'choice'
+  label: string
+  /** Admin-catalog grouping only, e.g. 'spirit' — pulls this group into a
+   * shared section on the 86 screen instead of listing it under its item. */
+  category: string | null
+  active: boolean
+  eightysixed_reason: string | null
+  options: AdminModifierOptionOut[]
+}
+
+/** The 86/un-86 picker's read surface. Not a general menu editor. */
+export type AdminMenuItemOut = {
+  id: string
+  number: number
+  name: string
+  /** Mirrors MenuItem.category ('beer', 'cocktail', ...) — same field the
+   * patron menu sections off, reused here to group the 86 screen. */
+  category: string | null
+  active: boolean
+  eightysixed_reason: string | null
+  modifier_groups: AdminModifierGroupOut[]
+}
+
+export type AmendDecision = {
+  order_item_id: string
+  action: 'drop' | 'swap'
+  menu_item_id?: string
+  modifiers?: Record<string, boolean | string>
 }

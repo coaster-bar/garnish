@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
 import { api } from '../../lib/api-client'
-import { addToCart, getCart, removeFromCart, type CartLine } from '../../lib/cart'
+import { addToCart, getCart, quantityOf, removeFromCart, type CartUnit } from '../../lib/cart'
+import { renderMarkdown } from '../../lib/markdown'
+import { unitPriceCents } from '../../lib/modifiers'
 import { menuItemsById } from '../../lib/menu'
 import { useVenueSlug, venuePath } from '../../lib/venue'
 import type { Menu as MenuData, VenuePublic } from '../../lib/types'
@@ -21,7 +23,7 @@ const MAIN_VERTICAL_PADDING = 120
 export function Menu() {
   const slug = useVenueSlug()
   const [menu, setMenu] = useState<MenuData | null>(null)
-  const [cart, setCart] = useState<CartLine[]>(getCart(slug))
+  const [cart, setCart] = useState<CartUnit[]>(getCart(slug))
   const [venue, setVenue] = useState<VenuePublic | null>(null)
   // Whether the whole menu already fits below the header without scrolling —
   // if it does, jump links to sections the patron can already see are just
@@ -71,13 +73,15 @@ export function Menu() {
     return () => el.removeEventListener('wheel', onWheel)
   }, [needsNav])
 
-  const cartCount = cart.reduce((n, l) => n + l.quantity, 0)
+  // One entry per drink now, not per line with a quantity — see lib/cart.ts.
+  const cartCount = cart.length
   // Priced off the deduped map, not by walking sections — an item appears in
   // both "Most ordered" and its own section, and summing the sections would
-  // charge for it twice.
-  const subtotalCents = cart.reduce((sum, l) => {
-    const item = byId.get(l.menuItemId)
-    return sum + (item ? item.price_cents * l.quantity : 0)
+  // charge for it twice. Per unit, since two of the same drink can be built
+  // differently and cost differently once they reach the cart.
+  const subtotalCents = cart.reduce((sum, unit) => {
+    const item = byId.get(unit.menuItemId)
+    return sum + (item ? unitPriceCents(item, unit.selections) : 0)
   }, 0)
 
   /**
@@ -119,32 +123,56 @@ export function Menu() {
             </h2>
             <ul className="menu-list">
               {section.items.map((item) => {
-                const qty = cart.find((l) => l.menuItemId === item.id)?.quantity ?? 0
+                const qty = quantityOf(cart, item.id)
                 return (
                   <li key={item.id} className="menu-row">
-                    <div className="menu-row-info">
-                      <span className="menu-number">{item.number}</span>
-                      <span className="menu-name">{item.name}</span>
-                    </div>
-                    <div className="menu-row-controls">
-                      <span className="menu-price">${(item.price_cents / 100).toFixed(2)}</span>
-                      <div className="stepper">
-                        <button
-                          onClick={() => setCart(removeFromCart(slug, item.id))}
-                          disabled={qty === 0}
-                          aria-label={`Remove ${item.name}`}
-                        >
-                          −
-                        </button>
-                        <span>{qty}</span>
-                        <button
-                          onClick={() => setCart(addToCart(slug, item.id))}
-                          aria-label={`Add ${item.name}`}
-                        >
-                          +
-                        </button>
+                    {/* The name/price/stepper line keeps its own row, and the
+                        description sits under all of it rather than beside the
+                        name — a description squeezed into the column left of a
+                        fixed-width stepper is two words per line on a phone. */}
+                    <div className="menu-row-main">
+                      <div className="menu-row-info">
+                        {/* Decorative: alt is empty because the name sits right
+                            beside it, and a screen reader announcing the drink
+                            twice is worse than not announcing the picture. An
+                            item without art keeps the same box, so one missing
+                            photo doesn't step the whole column sideways. */}
+                        {item.image_url ? (
+                          <img className="menu-thumb" src={item.image_url} alt="" loading="lazy" />
+                        ) : (
+                          <div className="menu-thumb menu-thumb-empty" aria-hidden="true" />
+                        )}
+                        <span className="menu-number">{item.number}</span>
+                        <span className="menu-name">{item.name}</span>
+                      </div>
+                      <div className="menu-row-controls">
+                        <span className="menu-price">${(item.price_cents / 100).toFixed(2)}</span>
+                        <div className="stepper">
+                          <button
+                            onClick={() => setCart(removeFromCart(slug, item.id))}
+                            disabled={qty === 0}
+                            aria-label={`Remove ${item.name}`}
+                          >
+                            −
+                          </button>
+                          <span>{qty}</span>
+                          <button
+                            onClick={() => setCart(addToCart(slug, item.id))}
+                            aria-label={`Add ${item.name}`}
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
                     </div>
+                    {/* Optional, and optional all the way down: no venue has
+                        to write one, and a drink without one renders exactly
+                        as it did before descriptions existed. Markdown is a
+                        deliberately small subset rendered to elements, never
+                        to HTML — see lib/markdown.tsx for why. */}
+                    {item.description && (
+                      <p className="menu-desc">{renderMarkdown(item.description)}</p>
+                    )}
                   </li>
                 )
               })}

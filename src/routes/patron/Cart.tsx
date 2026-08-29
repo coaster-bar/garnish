@@ -1,20 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
+import { OrderLines } from '../../components/OrderLines'
 import { api } from '../../lib/api-client'
-import { getCart } from '../../lib/cart'
+import { getCart, type CartUnit } from '../../lib/cart'
 import { mergePendingCheckout } from '../../lib/checkout'
 import { computeTotalsPreview, type TipMode } from '../../lib/tipMath'
 import { useVenueSlug, venuePath } from '../../lib/venue'
 import { menuItemsById } from '../../lib/menu'
-import type { Menu as MenuData, MenuItem, VenuePublic } from '../../lib/types'
+import { unitPriceCents } from '../../lib/modifiers'
+import type { Menu as MenuData, VenuePublic } from '../../lib/types'
 
 export function Cart() {
   const navigate = useNavigate()
   const slug = useVenueSlug()
   const [venue, setVenue] = useState<VenuePublic | null>(null)
   const [menu, setMenu] = useState<MenuData | null>(null)
-  const [cart] = useState(getCart(slug))
+  // Stateful now rather than read once: the drinks on this screen can be
+  // edited here, and a subtotal computed from a snapshot taken at mount would
+  // stop matching the list above it the first time someone drops the salt.
+  const [cart, setCart] = useState<CartUnit[]>(getCart(slug))
   const [tipMode, setTipMode] = useState<TipMode>('default')
   const [customTip, setCustomTip] = useState('')
 
@@ -24,11 +29,13 @@ export function Cart() {
   }, [slug])
 
   const byId = menuItemsById(menu)
-  const lines = cart
-    .map((line) => ({ line, item: byId.get(line.menuItemId) }))
-    .filter((x): x is { line: (typeof cart)[number]; item: MenuItem } => !!x.item)
-
-  const subtotalCents = lines.reduce((sum, { line, item }) => sum + item.price_cents * line.quantity, 0)
+  // Per unit, because two of the same drink can now be built — and priced —
+  // differently. Units whose item has left the menu are skipped here and
+  // dropped at submit for the same reason (see toOrderLines).
+  const subtotalCents = cart.reduce((sum, unit) => {
+    const item = byId.get(unit.menuItemId)
+    return sum + (item ? unitPriceCents(item, unit.selections) : 0)
+  }, 0)
 
   const tip = useMemo<{ mode: TipMode; value?: number }>(() => {
     if (tipMode === 'flat' || tipMode === 'percent') return { mode: tipMode, value: Number(customTip) || 0 }
@@ -46,7 +53,7 @@ export function Cart() {
     navigate(venuePath(slug, '/order/checkout'))
   }
 
-  if (lines.length === 0) {
+  if (cart.length === 0) {
     return (
       <Layout title="Cart">
         <p className="empty-state">Your cart is empty.</p>
@@ -56,16 +63,7 @@ export function Cart() {
 
   return (
     <Layout title="Cart">
-      <ul className="cart-list">
-        {lines.map(({ line, item }) => (
-          <li key={item.id} className="cart-row">
-            <span>
-              {line.quantity}× {item.name}
-            </span>
-            <span>${((item.price_cents * line.quantity) / 100).toFixed(2)}</span>
-          </li>
-        ))}
-      </ul>
+      <OrderLines slug={slug} cart={cart} byId={byId} onChange={setCart} />
 
       {venue && (
         <div className="tip-section">

@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
+import { OrderLines } from '../../components/OrderLines'
 import { ApiError, api, PATRON_TOKEN_KEY } from '../../lib/api-client'
 import { dobProblem } from '../../lib/age'
-import { clearCart, getCart } from '../../lib/cart'
+import { clearCart, getCart, toOrderLines, type CartUnit } from '../../lib/cart'
 import { clearPendingCheckout, getPendingCheckout, mergePendingCheckout } from '../../lib/checkout'
 import { formatPhone } from '../../lib/format'
 import { menuItemsById } from '../../lib/menu'
+import { unitPriceCents } from '../../lib/modifiers'
 import { CardError, expiryValid, formatExpiryInput, luhnValid, tokenizeCard } from '../../lib/payments'
 import { normalizeUsPhone } from '../../lib/phone'
 import { computeTotalsPreview } from '../../lib/tipMath'
 import { useVenueSlug, venuePath } from '../../lib/venue'
-import type { Menu as MenuData, MenuItem, PatronMe, VenuePublic } from '../../lib/types'
+import type { Menu as MenuData, PatronMe, VenuePublic } from '../../lib/types'
 
 // Checkout: a phone number, and then only what's actually missing.
 //
@@ -50,7 +52,10 @@ export function Checkout() {
   const [phase, setPhase] = useState<Phase>('loading')
   const [venue, setVenue] = useState<VenuePublic | null>(null)
   const [menu, setMenu] = useState<MenuData | null>(null)
-  const [cart] = useState(getCart(slug))
+  // Editable here, not just listed: this is the last screen before a card is
+  // charged, and "actually, no salt on the second one" arriving at the rail
+  // is a remake. Stateful so the totals below move with it.
+  const [cart, setCart] = useState<CartUnit[]>(getCart(slug))
   const [pending] = useState(getPendingCheckout(slug))
   const [patron, setPatron] = useState<PatronMe | null>(null)
 
@@ -76,20 +81,32 @@ export function Checkout() {
   // and a slow answer about a half-typed number must not overwrite a fast one
   // about the finished number.
   const lookupSeq = useRef(0)
+  // The menu, reachable from placeOrder without becoming one of its
+  // dependencies. placeOrder is itself a dependency of the effect that
+  // resumes an order after OTP verification, and giving it a new identity
+  // every time the menu resolves would re-run that effect mid-placement.
+  const menuRef = useRef<MenuData | null>(null)
 
   useEffect(() => {
     api.getVenue(slug).then(setVenue).catch(() => setVenue(null))
-    api.getMenu(slug).then(setMenu).catch(() => setMenu(null))
+    api
+      .getMenu(slug)
+      .then((data) => {
+        menuRef.current = data
+        setMenu(data)
+      })
+      .catch(() => setMenu(null))
   }, [slug])
 
-  const lines = useMemo(() => {
-    const byId = menuItemsById(menu)
-    return cart
-      .map((line) => ({ line, item: byId.get(line.menuItemId) }))
-      .filter((x): x is { line: (typeof cart)[number]; item: MenuItem } => !!x.item)
-  }, [cart, menu])
+  const byId = useMemo(() => menuItemsById(menu), [menu])
 
-  const subtotalCents = lines.reduce((sum, { line, item }) => sum + item.price_cents * line.quantity, 0)
+  // Per unit — two of the same drink can be built differently and cost
+  // differently. This is a preview only; the server re-prices every selection
+  // from its own config when the order is placed.
+  const subtotalCents = cart.reduce((sum, unit) => {
+    const item = byId.get(unit.menuItemId)
+    return sum + (item ? unitPriceCents(item, unit.selections) : 0)
+  }, 0)
 
   const totals = venue
     ? computeTotalsPreview(subtotalCents, venue.tax_rate_percent, venue.default_gratuity_percent, {
@@ -106,9 +123,13 @@ export function Checkout() {
     setPhase('placing')
     try {
       const stash = getPendingCheckout(slug)
+      // Read from storage rather than from state, and turned into lines with
+      // whatever menu we have: this can run the instant a returning patron's
+      // session resolves, which may be before the menu request lands.
+      // toOrderLines copes with that (see lib/cart.ts).
       const order = await api.createOrder(
         slug,
-        getCart(slug).map((line) => ({ menu_item_id: line.menuItemId, quantity: line.quantity })),
+        toOrderLines(getCart(slug), menuItemsById(menuRef.current)),
         stash?.tipMode ?? 'default',
         stash?.tipValue,
         // A card named for this order only rides in the stash the same way a
@@ -265,11 +286,15 @@ export function Checkout() {
     setError(null)
   }
 
+  // What this checkout is still missing, named once. These two read the same
+  // in every place that cares — what to reveal, what to validate, what the dev
+  // button fills — so a change to the rule can't land in some of them only.
+  const needsDob = !patron?.dob
+  const needsCard = !patron?.has_payment_method || usingOtherCard
+
   // Whether the extra fields are on screen. For a stranger the lookup decides;
   // for a signed-in patron, getMe already did.
-  const showDetails = patron
-    ? !patron.dob || !patron.has_payment_method || usingOtherCard
-    : needsDetails === true
+  const showDetails = patron ? needsDob || needsCard : needsDetails === true
 
   /**
    * Which fields this form is currently responsible for.
@@ -282,9 +307,38 @@ export function Checkout() {
     const fields: Field[] = []
     if (!patron) fields.push('phone')
     if (!showDetails) return fields
-    if (!patron?.dob) fields.push('dob')
-    if (!patron?.has_payment_method || usingOtherCard) fields.push('card', 'expiry', 'cvc', 'consent')
+    if (needsDob) fields.push('dob')
+    if (needsCard) fields.push('card', 'expiry', 'cvc', 'consent')
     return fields
+  }
+
+  /**
+   * Dev only: fill in whatever this checkout is still missing, in one tap.
+   *
+   * It renders outside the reveal block deliberately. A lookup answer can
+   * *retract* that block — a number that turns out to be on file sets
+   * needs_details false and hides it — so a fill button living inside it can
+   * set the phone and have the block it sits in disappear a debounce later.
+   * That is what the two buttons this replaced did to each other.
+   */
+  function devFill() {
+    if (!patron) {
+      // A fresh number each time, so this always exercises the new-patron path
+      // rather than colliding with whatever the last run left in the dev
+      // database. Asserting needs_details skips the debounce; the lookup
+      // agrees a moment later, so the reveal doesn't flicker.
+      setPhone(`(203) 555-${String(Math.floor(Math.random() * 9000) + 1000)}`)
+      setNeedsDetails(true)
+    }
+    if (needsDob) setDob('1994-03-15')
+    if (needsCard) {
+      setCardNumber('4242 4242 4242 4242')
+      setExpiry('12/34')
+      setCvc('123')
+      setConsent(true)
+    }
+    setFieldErrors({})
+    setError(null)
   }
 
   async function submit() {
@@ -353,7 +407,7 @@ export function Checkout() {
   const FieldError = ({ field }: { field: Field }) =>
     fieldErrors[field] ? <p className="field-error">{fieldErrors[field]}</p> : null
 
-  if (lines.length === 0 && phase !== 'placing') {
+  if (cart.length === 0 && phase !== 'placing') {
     return (
       <Layout title="Checkout">
         <p className="empty-state">Your cart is empty.</p>
@@ -371,16 +425,11 @@ export function Checkout() {
 
   return (
     <Layout title="Checkout">
-      <ul className="cart-list">
-        {lines.map(({ line, item }) => (
-          <li key={item.id} className="cart-row">
-            <span>
-              {line.quantity}× {item.name}
-            </span>
-            <span>${((item.price_cents * line.quantity) / 100).toFixed(2)}</span>
-          </li>
-        ))}
-      </ul>
+      {/* Editable right up until the order is going out, then locked. That's
+          not styling: the cart is re-read from storage at submit, so an edit
+          landing mid-request would change what's being charged after the
+          total on the button was decided. */}
+      <OrderLines slug={slug} cart={cart} byId={byId} onChange={busy ? undefined : setCart} />
 
       <div className="totals">
         <div>
@@ -428,15 +477,6 @@ export function Checkout() {
               nothing waits on it — announcing "checking…" would draw attention
               to a lookup the patron never asked for. */}
           {checking && <p className="lookup-note">Checking…</p>}
-          {import.meta.env.DEV && (
-            <button
-              type="button"
-              className="dev-fill"
-              onClick={() => setPhone(`(203) 555-${String(Math.floor(Math.random() * 9000) + 1000)}`)}
-            >
-              Fill a new test number <span>— dev only, always unrecognized</span>
-            </button>
-          )}
         </>
       )}
 
@@ -486,25 +526,7 @@ export function Checkout() {
             </>
           )}
 
-          {import.meta.env.DEV && (
-            <button
-              type="button"
-              className="dev-fill"
-              onClick={() => {
-                if (!patron) setPhone('(203) 555-0147')
-                setDob('1994-03-15')
-                setCardNumber('4242 4242 4242 4242')
-                setExpiry('12/34')
-                setCvc('123')
-                setConsent(true)
-                setFieldErrors({})
-              }}
-            >
-              Fill test data <span>— dev only, no real charge</span>
-            </button>
-          )}
-
-          {!patron?.dob && (
+          {needsDob && (
             <>
               <label className="field-label" htmlFor="field-dob">
                 Date of birth
@@ -524,7 +546,7 @@ export function Checkout() {
             </>
           )}
 
-          {(!patron?.has_payment_method || usingOtherCard) && (
+          {needsCard && (
             <>
               <p className="eyebrow">Card</p>
               <input
@@ -616,6 +638,13 @@ export function Checkout() {
       )}
 
       {error && <p className="field-error">{error}</p>}
+
+      {/* Hidden when there is nothing left to fill. */}
+      {import.meta.env.DEV && requiredFields().length > 0 && (
+        <button type="button" className="dev-fill" onClick={devFill}>
+          Fill test data <span>— dev only, no real charge</span>
+        </button>
+      )}
 
       {/* Always enabled, whatever the lookup is doing. A button that goes
           dead while a background request the patron never asked for is in
