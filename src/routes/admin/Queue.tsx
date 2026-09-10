@@ -4,6 +4,7 @@ import { Layout } from '../../components/Layout'
 import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, api, STAFF_TOKEN_KEY } from '../../lib/api-client'
 import { adminPath, useVenueSlug } from '../../lib/venue'
+import { useScanner } from '../../lib/useScanner'
 import type { AdminMenuItemOut, AdminOrderOut, EightySixScope, VenuePublic } from '../../lib/types'
 
 const POLL_MS = 3000
@@ -188,6 +189,12 @@ export function AdminQueue() {
 
   const [bindCode, setBindCode] = useState('')
   const [bindError, setBindError] = useState('')
+  const [bindNote, setBindNote] = useState('')
+  // The reader is the way in; typing is the fallback for a dead one (spec
+  // §11), so the field stays closed until asked for. Opening it is also what
+  // makes focusing it legal on iPadOS — the tap is the user gesture WebKit
+  // requires, which an effect on mount never has.
+  const [manualOpen, setManualOpen] = useState(false)
   const bindInputRef = useRef<HTMLInputElement>(null)
 
   // One toggle arms every ticket in both lists below as cancellable — the
@@ -399,50 +406,41 @@ export function AdminQueue() {
   const focusedOrder = toMake[0] ?? null
   const focusedId = focusedOrder?.id ?? null
 
-  // Hooks must run on every render regardless of `ready`, so this stays
-  // above the early return below.
-  useEffect(() => {
-    bindInputRef.current?.focus()
-  }, [focusedId])
-
-  // The scan gun just types into whatever has focus — if a tap anywhere else
-  // on the tablet (a card, blank space) steals it, the next scan goes
-  // nowhere. Refocus on anything that isn't itself a real control, so a real
-  // click (a button, the reason field in an open panel) still works normally.
-  useEffect(() => {
-    function refocusBindInput(e: MouseEvent) {
-      if (cancelPicker || cancelTarget) return
-      const target = e.target as HTMLElement
-      if (target.closest('input, textarea, select, button')) return
-      // preventDefault, not just refocus after the fact — mousedown's own
-      // default action is what blurs the input in the first place, and a
-      // .focus() call in this same handler loses that race unless the
-      // default is stopped before it runs.
-      e.preventDefault()
-      bindInputRef.current?.focus()
-    }
-    document.addEventListener('mousedown', refocusBindInput)
-    return () => document.removeEventListener('mousedown', refocusBindInput)
-  }, [cancelPicker, cancelTarget])
-
-  if (!ready) return null
-
-  async function submitBind(e: React.FormEvent) {
-    e.preventDefault()
-    const code = bindCode.trim().toUpperCase()
+  // Both routes in — a chip on the reader and a code typed by hand — land
+  // here, so there is one place where a bind can go wrong.
+  async function bind(code: string) {
     if (!focusedId || !code) return
     setBindError('')
+    setBindNote('')
     try {
       await api.bindOrder(slug, focusedId, code)
       setBindCode('')
+      setManualOpen(false)
       // The bound ticket leaves `toMake` on the next poll, so the next-oldest
       // one becomes focusedId automatically — no state of our own to clear.
       setOrders(await api.listOrders(slug))
     } catch (err) {
       setBindError(err instanceof ApiError ? err.message : 'Bind failed')
     }
-    bindInputRef.current?.focus()
   }
+
+  function submitManual(e: React.FormEvent) {
+    e.preventDefault()
+    bind(bindCode.trim().toUpperCase())
+  }
+
+  // Nothing to focus and nothing to refocus: the reader's keystrokes are
+  // caught at the window (see lib/useScanner.ts). Hooks must run on every
+  // render regardless of `ready`, so this stays above the early return below.
+  //
+  // Off while a cancel panel is open — that flow is destructive and mid-way
+  // through it a scan is a chip brushing the puck, not an instruction.
+  useScanner(bind, {
+    enabled: !cancelPicker && !cancelTarget && !!focusedId,
+    onDuplicate: () => setBindNote('That chip is still on the reader.'),
+  })
+
+  if (!ready) return null
 
   return (
     <Layout
@@ -472,27 +470,67 @@ export function AdminQueue() {
         )}
 
         {toMake.length > 0 && (
-          <form className="bind-bar" onSubmit={submitBind}>
+          <div className="bind-bar">
             <span className="bind-target">
               Card for <strong>{focusedOrder?.order_handle}</strong>
             </span>
-            {/* Plain, visible text input — not hidden — so scans and typed
-                codes are both readable while there's no physical NFC reader
-                to confirm the real input shape against. */}
-            <input
-              ref={bindInputRef}
-              className="bind-input"
-              placeholder="Card code or scan"
-              value={bindCode}
-              onChange={(e) => setBindCode(e.target.value)}
-              autoFocus
-            />
-            <button className="btn btn-primary" type="submit">
-              Bind
-            </button>
-          </form>
+
+            {/* No input in the default path. Nothing here is focusable, so
+                nothing can steal focus from the reader and no on-screen
+                keyboard can open over the queue. */}
+            {!manualOpen && (
+              <>
+                <span className="bind-ready">
+                  <span className="bind-ready-dot" aria-hidden="true" />
+                  Tap a chip on the reader
+                </span>
+                <button
+                  className="link-button bind-manual-toggle"
+                  onClick={() => {
+                    setManualOpen(true)
+                    // Same tick as the tap, so this focus() is inside the
+                    // gesture WebKit demands and the keyboard opens because
+                    // the bartender asked for it.
+                    requestAnimationFrame(() => bindInputRef.current?.focus())
+                  }}
+                >
+                  Reader not working?
+                </button>
+              </>
+            )}
+
+            {manualOpen && (
+              <form className="bind-manual" onSubmit={submitManual}>
+                <input
+                  ref={bindInputRef}
+                  className="bind-input"
+                  placeholder="Card code"
+                  value={bindCode}
+                  onChange={(e) => setBindCode(e.target.value)}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                />
+                <button className="btn btn-primary" type="submit">
+                  Bind
+                </button>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setManualOpen(false)
+                    setBindCode('')
+                  }}
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
+          </div>
         )}
         {bindError && <p className="field-error">{bindError}</p>}
+        {!bindError && bindNote && <p className="bind-note">{bindNote}</p>}
 
         <ul className="order-list">
           {toMake.map((o, idx) => (

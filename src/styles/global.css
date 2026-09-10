@@ -992,6 +992,85 @@ input {
   font-size: 0.9rem;
 }
 
+/* The default state of the bind bar: a standing invitation, not a control.
+   Nothing here is focusable — that is the point. The reader's keystrokes are
+   caught at the window, so there is no field to keep focused and no way for a
+   tap on the queue to send the next scan nowhere. */
+.bind-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+
+.bind-ready-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--success);
+  /* Breathing, because "armed and waiting" and "wedged" look identical when
+     still, and the bartender needs to know which one they have from across
+     the rail. */
+  animation: bind-pulse 2s ease-in-out infinite;
+}
+
+@keyframes bind-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Deliberately quiet and set apart from the ready state — the reader is the
+   way in, and this is the thing you reach for on the night it dies. */
+.bind-manual-toggle {
+  margin: 0 0 0 auto;
+}
+
+.bind-manual {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bind-manual .link-button {
+  margin: 0;
+}
+
+/* Not .field-error: a chip resting on the puck is the reader working, not a
+   fault, and colouring it like a failure trains people to ignore real ones. */
+.bind-note {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  margin: -6px 0 12px;
+}
+
+/* The tablet reads this from arm's length, and the bind bar is the one line
+   on the screen that says whether the night's main interaction is live. */
+@media (min-width: 701px) {
+  .bind-ready {
+    font-size: 1.05rem;
+  }
+
+  .bind-ready-dot {
+    width: 11px;
+    height: 11px;
+  }
+
+  .bind-input {
+    width: 200px;
+    padding: 12px 14px;
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bind-ready-dot {
+    animation: none;
+  }
+}
+
 .order-card-selectable {
   cursor: pointer;
 }
