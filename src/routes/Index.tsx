@@ -14,8 +14,7 @@ export function VenueIndex() {
       <div className="index-head">
         <h1>Find your bar</h1>
         <p className="auth-copy">
-          Order from your phone and get a text when your drink is up. Scanned a coaster? It takes you
-          straight there.
+          Order from your phone and get a text when your drink is up.
         </p>
       </div>
 
