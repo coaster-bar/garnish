@@ -348,6 +348,14 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
+/* The cap message replacing the item count in the sticky bar. Accent, not
+   danger: hitting the house limit is a fact about the bar, not the patron
+   doing something wrong. */
+.sticky-bar-limit {
+  color: var(--accent-2);
+  font-weight: 600;
+}
+
 .sticky-bar {
   position: fixed;
   bottom: 0;
@@ -2199,6 +2207,56 @@ input {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
+}
+
+/* The 86'd line's own cost, pushed to the right of its name so the drop and
+   swap buttons underneath are weighed against a number. */
+.amend-item-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.amend-item-price {
+  color: var(--text-dim);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* The tip control and totals for a pending amend. Reuses .tip-section,
+   .tip-presets, .custom-tip and .totals verbatim — a patron who set a tip at
+   checkout should not have to learn a second control to change it here — and
+   only adds the frame around them. */
+.amend-summary {
+  margin-top: 20px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.amend-summary .tip-section {
+  margin-top: 16px;
+}
+
+.amend-summary .totals {
+  margin-bottom: 14px;
+}
+
+/* Why the tip moved on its own. Dim rather than red: it is the house rate
+   being applied, not an error, and the sentence's job is to point at the
+   control right below it. */
+.amend-tip-note {
+  margin: -4px 0 10px;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+/* What happens when there's no amended order left to show a total for —
+   full brightness rather than dim, since it's the outcome of the decision
+   above it, not a footnote to one. */
+.amend-note {
+  margin: 0 0 16px;
+  font-size: 0.95rem;
+  color: var(--text);
 }
 
 /* A dropped line on the resolved receipt: still listed (never removed — the

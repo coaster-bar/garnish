@@ -19,6 +19,7 @@ import type {
   VenuePublic,
   VenueSummary,
 } from './types'
+import type { TipChoice } from './tipMath'
 
 // Falls back to whatever host the page itself was loaded from (with the
 // backend's port) rather than a hardcoded 'localhost' — so the same build
@@ -170,11 +171,18 @@ export const api = {
   /** Refuses with 409 and a patron-facing reason if it's too late. */
   cancelOrder: (orderId: string) =>
     patronRequest<OrderOut>(`/patron/orders/${orderId}/cancel`, { method: 'POST' }),
-  /** The patron's reply to an 86: drop the affected line(s), or swap them. */
-  amendOrder: (orderId: string, decisions: AmendDecision[]) =>
+  /**
+   * The patron's reply to an 86: drop the affected line(s), or swap them.
+   *
+   * `tip` is the tip as re-picked on the amend screen. Left out, the backend
+   * carries the old one over as a rate; sent, it replaces it — an amend
+   * changes the subtotal, so the tip has to be either recomputed or the
+   * patron's own explicit call, never a stale number nobody chose.
+   */
+  amendOrder: (orderId: string, decisions: AmendDecision[], tip?: TipChoice) =>
     patronRequest<OrderOut>(`/patron/orders/${orderId}/amend`, {
       method: 'POST',
-      body: JSON.stringify({ decisions }),
+      body: JSON.stringify({ decisions, tip_mode: tip?.mode, tip_value: tip?.value }),
     }),
   /** This patron's orders across every venue, newest first. */
   listMyOrders: (scope: 'live' | 'past' | 'all') =>

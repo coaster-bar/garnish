@@ -5,7 +5,8 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { ApiError, api } from '../../lib/api-client'
 import { describeSelections, isCustomizable, resolveSelections, unitPriceCents } from '../../lib/modifiers'
 import type { Selections } from '../../lib/modifiers'
-import type { AmendDecision, Menu, MenuItem, OrderOut } from '../../lib/types'
+import { computeTotalsPreview, repriceTipOnAmend, type TipChoice } from '../../lib/tipMath'
+import type { AmendDecision, Menu, MenuItem, OrderOut, VenuePublic } from '../../lib/types'
 
 // 30s. Long enough to be kind to a phone in a pocket, and honest about where
 // the real notification lives: the drink-is-ready message arrives by SMS
@@ -40,6 +41,18 @@ export function OrderStatus() {
   const [swapPickerFor, setSwapPickerFor] = useState<string | null>(null)
   const [amending, setAmending] = useState(false)
   const [amendError, setAmendError] = useState<string | null>(null)
+  // The venue's tax rate, house gratuity and tip presets — needed to preview
+  // what an amend does to the total before the patron commits to it. Fetched
+  // beside the menu, and for the same reason: most orders never reach this
+  // state, so neither is worth loading on every page view.
+  const [venue, setVenue] = useState<VenuePublic | null>(null)
+  // The tip as re-picked here, or null to let it carry over. Null is the
+  // common case and the one the backend handles on its own; this exists so
+  // that a patron whose tip moved — in particular one who tipped nothing and
+  // is being offered the house rate on the new subtotal — can say otherwise
+  // without abandoning the order.
+  const [amendTip, setAmendTip] = useState<TipChoice | null>(null)
+  const [customTip, setCustomTip] = useState('')
 
   // Polls while the order is still live — no push/websocket channel yet, and
   // SMS is the only real-time notification path anyway (spec §8: Safari
@@ -76,6 +89,12 @@ export function OrderStatus() {
     }
   }, [order?.status, slug, menu])
 
+  useEffect(() => {
+    if (order?.status === 'awaiting_reconfirm' && slug && !venue) {
+      api.getVenue(slug).then(setVenue).catch(() => {})
+    }
+  }, [order?.status, slug, venue])
+
   if (notFound) {
     return (
       <Layout title="Order">
@@ -96,6 +115,72 @@ export function OrderStatus() {
   const eightysixedItems = order.items.filter((i) => i.status === 'eightysixed')
   const allByMenuItem: MenuItem[] = menu ? menu.sections.flatMap((s) => s.items) : []
   const menuItemsById = new Map(allByMenuItem.map((m) => [m.id, m]))
+  const allDecided = eightysixedItems.length > 0 && eightysixedItems.every((i) => decisions[i.id])
+
+  /**
+   * What this amend would do to the bill, previewed before it's sent.
+   *
+   * The order's stored totals still include the 86'd lines — an 86 marks the
+   * items and moves the order to awaiting_reconfirm, it doesn't reprice
+   * anything — so the comparison here is against the full original, which is
+   * also the number on the patron's confirmation and the amount their card is
+   * pledged for.
+   *
+   * Every line is priced quantity-aware. That's the whole reason this exists:
+   * a 3× line swapped for a $14 drink is $42, and the screen used to show
+   * $14 next to a card that would be charged the other number.
+   *
+   * A preview, not the authority — the amend response carries the totals that
+   * actually applied, same division of labour as the cart screen and
+   * POST /orders. Null until the venue's rates are known and every 86'd line
+   * has a decision, because a total assembled from half the answers is worse
+   * than no total.
+   */
+  const amendPreview = (() => {
+    if (!venue || !allDecided) return null
+
+    const keptCents = order.items
+      .filter((i) => i.status !== 'eightysixed')
+      .reduce((sum, i) => sum + i.unit_price_cents * i.quantity, 0)
+
+    let swappedCents = 0
+    for (const line of eightysixedItems) {
+      const decision = decisions[line.id]
+      if (decision.action !== 'swap') continue
+      const replacement = menuItemsById.get(decision.menuItemId)
+      // An unknown replacement means the menu hasn't landed or the item left
+      // it. Bail rather than quote a total that silently omits a line — the
+      // server would refuse this submit anyway.
+      if (!replacement) return null
+      swappedCents += unitPriceCents(replacement, decision.selections) * line.quantity
+    }
+
+    const subtotalCents = keptCents + swappedCents
+    // Everything dropped: the order voids, and no total is the honest answer.
+    if (subtotalCents === 0) return { voided: true as const }
+
+    const taxCents = Math.round(subtotalCents * (venue.tax_rate_percent / 100))
+    const tipCents = amendTip
+      ? computeTotalsPreview(subtotalCents, venue.tax_rate_percent, venue.default_gratuity_percent, amendTip)
+          .tipCents
+      : repriceTipOnAmend(order.subtotal_cents, order.tip_cents, subtotalCents, venue.default_gratuity_percent)
+    const totalCents = subtotalCents + taxCents + tipCents
+
+    return {
+      voided: false as const,
+      subtotalCents,
+      taxCents,
+      tipCents,
+      totalCents,
+      // True when the tip is only at the house rate because the patron's own
+      // was below it — the one case worth naming out loud, since it moves a
+      // number they chose without them touching it.
+      tipRaisedToDefault:
+        !amendTip &&
+        order.subtotal_cents > 0 &&
+        (order.tip_cents / order.subtotal_cents) * 100 < venue.default_gratuity_percent,
+    }
+  })()
 
   async function cancel() {
     if (cancelling) return
@@ -145,8 +230,7 @@ export function OrderStatus() {
 
   async function confirmAmend() {
     setAmendError(null)
-    const missing = eightysixedItems.some((i) => !decisions[i.id])
-    if (missing) return
+    if (!allDecided) return
     setAmending(true)
     try {
       const body: AmendDecision[] = eightysixedItems.map((i) => {
@@ -154,9 +238,11 @@ export function OrderStatus() {
         if (decision.action === 'drop') return { order_item_id: i.id, action: 'drop' }
         return { order_item_id: i.id, action: 'swap', menu_item_id: decision.menuItemId, modifiers: decision.selections }
       })
-      setOrder(await api.amendOrder(order!.id, body))
+      setOrder(await api.amendOrder(order!.id, body, amendTip ?? undefined))
       setDecisions({})
       setSwapPickerFor(null)
+      setAmendTip(null)
+      setCustomTip('')
     } catch (err) {
       setAmendError(err instanceof ApiError ? err.message : 'Could not save that.')
     } finally {
@@ -193,6 +279,12 @@ export function OrderStatus() {
                 <div key={item.id} className="amend-item">
                   <p className="amend-item-name">
                     {item.quantity}× {item.name}
+                    {/* What this line is currently costing, so the drop and
+                        swap options below are both being weighed against a
+                        number rather than against nothing. */}
+                    <span className="amend-item-price">
+                      ${((item.unit_price_cents * item.quantity) / 100).toFixed(2)}
+                    </span>
                   </p>
                   <p className="amend-item-reason">{item.eightysixed_reason}</p>
                   <div className="amend-item-actions">
@@ -237,50 +329,73 @@ export function OrderStatus() {
                       {decision?.action === 'swap' &&
                         (() => {
                           const chosen = menuItemsById.get(decision.menuItemId)
-                          if (!chosen || !isCustomizable(chosen)) return null
+                          if (!chosen) return null
+                          const unitCents = unitPriceCents(chosen, decision.selections)
+                          const lineCents = unitCents * item.quantity
+                          const built = describeSelections(chosen, decision.selections).join(' · ')
                           return (
-                            <div className="unit-options">
-                              {(chosen.modifiers?.groups ?? []).map((group) => {
-                                const id = `amend-${item.id}-${group.key}`
-                                const resolved = decision.selections
-                                if (group.type === 'toggle') {
-                                  return (
-                                    <label key={group.key} className="mod-toggle" htmlFor={id}>
-                                      <input
-                                        id={id}
-                                        type="checkbox"
-                                        checked={resolved[group.key] === true}
-                                        onChange={(e) => setSwapSelection(item.id, group.key, e.target.checked)}
-                                      />
-                                      <span>{group.label}</span>
-                                    </label>
-                                  )
-                                }
-                                return (
-                                  <div key={group.key} className="mod-choice">
-                                    <label className="mod-label" htmlFor={id}>
-                                      {group.label}
-                                    </label>
-                                    <select
-                                      id={id}
-                                      className="mod-select"
-                                      value={String(resolved[group.key] ?? '')}
-                                      onChange={(e) => setSwapSelection(item.id, group.key, e.target.value)}
-                                    >
-                                      {group.options.map((option) => (
-                                        <option key={option.key} value={option.key}>
-                                          {option.label}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                )
-                              })}
+                            <>
+                              {isCustomizable(chosen) && (
+                                <div className="unit-options">
+                                  {(chosen.modifiers?.groups ?? []).map((group) => {
+                                    const id = `amend-${item.id}-${group.key}`
+                                    const resolved = decision.selections
+                                    if (group.type === 'toggle') {
+                                      return (
+                                        <label key={group.key} className="mod-toggle" htmlFor={id}>
+                                          <input
+                                            id={id}
+                                            type="checkbox"
+                                            checked={resolved[group.key] === true}
+                                            onChange={(e) => setSwapSelection(item.id, group.key, e.target.checked)}
+                                          />
+                                          <span>{group.label}</span>
+                                        </label>
+                                      )
+                                    }
+                                    return (
+                                      <div key={group.key} className="mod-choice">
+                                        <label className="mod-label" htmlFor={id}>
+                                          {group.label}
+                                        </label>
+                                        <select
+                                          id={id}
+                                          className="mod-select"
+                                          value={String(resolved[group.key] ?? '')}
+                                          onChange={(e) => setSwapSelection(item.id, group.key, e.target.value)}
+                                        >
+                                          {group.options.map((option) => (
+                                            <option key={option.key} value={option.key}>
+                                              {option.label}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              )}
+                              {/* Priced for the whole line, because the line
+                                  is what gets charged: a 3× swap is three
+                                  drinks at the new price, and showing one
+                                  drink's price here is how a patron ended up
+                                  agreeing to a number three times smaller
+                                  than the one on their card. The per-unit
+                                  price stays visible beside it, so the
+                                  arithmetic is checkable rather than just
+                                  asserted. */}
                               <p className="unit-summary">
-                                {describeSelections(chosen, decision.selections).join(' · ')} — $
-                                {(unitPriceCents(chosen, decision.selections) / 100).toFixed(2)}
+                                {built && <span>{built} — </span>}
+                                {item.quantity > 1 ? (
+                                  <strong>
+                                    {item.quantity} × ${(unitCents / 100).toFixed(2)} = $
+                                    {(lineCents / 100).toFixed(2)}
+                                  </strong>
+                                ) : (
+                                  <strong>${(lineCents / 100).toFixed(2)}</strong>
+                                )}
                               </p>
-                            </div>
+                            </>
                           )
                         })()}
                     </div>
@@ -289,13 +404,118 @@ export function OrderStatus() {
               )
             })}
 
+            {/* The amended order as it now stands — totals recomputed from
+                the decisions above, with the tip open to change — shown
+                before the button that commits to it. An amend can move the
+                total in either direction (a swap into something dearer is
+                allowed, since refusing it would send the patron to the back
+                of the queue for a drink the bar can actually make), so the
+                total it lands on has to be on screen first. */}
+            {amendPreview && !amendPreview.voided && venue && (
+              <div className="amend-summary">
+                <div className="tip-section">
+                  <h2>Tip</h2>
+                  {amendPreview.tipRaisedToDefault && (
+                    <p className="amend-tip-note">
+                      Set to the house {venue.default_gratuity_percent}% on the new subtotal. Change it here if
+                      you'd rather not.
+                    </p>
+                  )}
+                  <div className="tip-presets">
+                    {venue.tip_presets.map((preset) => {
+                      const active =
+                        amendTip?.mode === 'percent'
+                          ? amendTip.value === preset
+                          : amendTip?.mode === 'default' && preset === venue.default_gratuity_percent
+                      return (
+                        <button
+                          key={preset}
+                          className={`chip ${active ? 'chip-active' : ''}`}
+                          onClick={() => {
+                            setCustomTip('')
+                            setAmendTip(
+                              preset === venue.default_gratuity_percent
+                                ? { mode: 'default' }
+                                : { mode: 'percent', value: preset },
+                            )
+                          }}
+                        >
+                          {preset}%
+                        </button>
+                      )
+                    })}
+                    <button
+                      className={`chip ${amendTip?.mode === 'round' ? 'chip-active' : ''}`}
+                      onClick={() => {
+                        setCustomTip('')
+                        setAmendTip({ mode: 'round' })
+                      }}
+                    >
+                      Round up
+                    </button>
+                  </div>
+                  {/* Outside the chip row, same as the cart screen — a patron
+                      who set their tip at checkout shouldn't have to find a
+                      differently-shaped control to change it here. */}
+                  <label className="custom-tip">
+                    Custom $
+                    <input
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={amendTip?.mode === 'flat' ? customTip : ''}
+                      onFocus={() => setAmendTip({ mode: 'flat', value: Number(customTip) || 0 })}
+                      onChange={(e) => {
+                        setCustomTip(e.target.value)
+                        setAmendTip({ mode: 'flat', value: Number(e.target.value) || 0 })
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {/* aria-live because these numbers move as the decisions
+                    and the tip above them change, and the total is the point
+                    of the screen — a sighted patron sees it repaint, a screen
+                    reader user needs telling. */}
+                <div className="totals" aria-live="polite">
+                  <div>
+                    <span>Subtotal</span>
+                    <span>${(amendPreview.subtotalCents / 100).toFixed(2)}</span>
+                  </div>
+                  <div>
+                    <span>Tax</span>
+                    <span>${(amendPreview.taxCents / 100).toFixed(2)}</span>
+                  </div>
+                  <div>
+                    <span>Tip</span>
+                    <span>${(amendPreview.tipCents / 100).toFixed(2)}</span>
+                  </div>
+                  <div className="totals-final">
+                    <span>New total</span>
+                    <span>${(amendPreview.totalCents / 100).toFixed(2)}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Nothing left to make, so there's no total to show — say what
+                happens instead of quoting $0.00 as though it were a bill. */}
+            {amendPreview?.voided && (
+              <p className="amend-note">
+                Removing everything cancels the order. Nothing will be charged.
+              </p>
+            )}
+
             {amendError && <p className="field-error">{amendError}</p>}
             <button
               className="btn btn-primary"
-              disabled={amending || eightysixedItems.some((i) => !decisions[i.id])}
+              disabled={amending || !allDecided}
               onClick={confirmAmend}
             >
-              {amending ? 'Saving…' : 'Confirm'}
+              {amending
+                ? 'Saving…'
+                : amendPreview && !amendPreview.voided
+                  ? `Confirm · $${(amendPreview.totalCents / 100).toFixed(2)}`
+                  : 'Confirm'}
             </button>
           </div>
         ) : (

@@ -46,6 +46,18 @@ export function Cart() {
     ? computeTotalsPreview(subtotalCents, venue.tax_rate_percent, venue.default_gratuity_percent, tip)
     : { subtotalCents, taxCents: 0, tipCents: 0, totalCents: subtotalCents }
 
+  /**
+   * Over the venue's cap, checked here as well as on the menu screen.
+   *
+   * Not belt-and-braces: a cart lives in localStorage across sessions, so it
+   * can predate the cap, predate the venue lowering it, or have been built on
+   * a screen that hadn't loaded the venue yet. The menu stepper stops a
+   * patron reaching this — this is for the carts that were already past it,
+   * and it has to say so here rather than let them find out from a rejected
+   * card at the end of checkout.
+   */
+  const overLimit = venue !== null && cart.length > venue.max_drinks_per_order
+
   // The tip is chosen here, with the drinks, and carried to checkout — it is
   // part of composing the order, not part of paying for it.
   function toCheckout() {
@@ -131,7 +143,14 @@ export function Cart() {
         </div>
       </div>
 
-      <button className="btn btn-primary btn-lg btn-block" onClick={toCheckout}>
+      {overLimit && (
+        <p className="field-error" role="alert">
+          {venue!.max_drinks_per_order} drinks max per order — remove {cart.length - venue!.max_drinks_per_order} to
+          check out, or place the rest as a second order.
+        </p>
+      )}
+
+      <button className="btn btn-primary btn-lg btn-block" onClick={toCheckout} disabled={overLimit}>
         {`Checkout · $${(totals.totalCents / 100).toFixed(2)}`}
       </button>
     </Layout>

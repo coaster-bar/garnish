@@ -20,6 +20,13 @@ export type VenuePublic = {
   default_gratuity_percent: number
   tip_presets: number[]
   age_gate_minimum: number
+  /**
+   * The most drinks one order can hold here. Used to stop the menu stepper
+   * at the cap and say why — the backend refuses the checkout regardless,
+   * but a disabled `+` is a better place to learn a house rule than a
+   * rejected order.
+   */
+  max_drinks_per_order: number
 }
 
 /** One choice inside a `choice` group — a specific tequila, say. */

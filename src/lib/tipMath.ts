@@ -1,5 +1,9 @@
 export type TipMode = 'default' | 'percent' | 'flat' | 'round'
 
+/** A tip as picked on a screen: a mode, plus the number the two numeric modes
+ * need. The shape both the cart and the amend panel hold in state and send. */
+export type TipChoice = { mode: TipMode; value?: number }
+
 export type TotalsPreview = {
   subtotalCents: number
   taxCents: number
@@ -35,4 +39,30 @@ export function computeTotalsPreview(
 
   const totalCents = subtotalCents + taxCents + tipCents
   return { subtotalCents, taxCents, tipCents, totalCents }
+}
+
+/**
+ * The tip an amend carries over, when the patron doesn't re-pick one.
+ *
+ * Mirrors tip_service.reprice_tip_on_amend — the tip follows the drinks as a
+ * rate, keeping whatever rate was chosen if it was at or above the house
+ * default and falling back to the default if it was below (including zero,
+ * which has no rate to carry). Preview only: this is what the amend panel
+ * shows before the patron confirms, and the backend's own answer is the one
+ * that gets charged.
+ *
+ * The rate is recovered from cents rather than read off a stored mode,
+ * because `orders` has never persisted tip_mode/tip_value — same reasoning,
+ * and the same limitation, as the Python.
+ */
+export function repriceTipOnAmend(
+  oldSubtotalCents: number,
+  oldTipCents: number,
+  newSubtotalCents: number,
+  defaultGratuityPercent: number,
+): number {
+  if (newSubtotalCents <= 0) return 0
+  const effectivePercent = oldSubtotalCents > 0 ? (oldTipCents / oldSubtotalCents) * 100 : 0
+  const rate = Math.max(effectivePercent, defaultGratuityPercent)
+  return Math.round(newSubtotalCents * (rate / 100))
 }

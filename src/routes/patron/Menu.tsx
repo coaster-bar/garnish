@@ -75,6 +75,18 @@ export function Menu() {
 
   // One entry per drink now, not per line with a quantity — see lib/cart.ts.
   const cartCount = cart.length
+  /**
+   * The venue's cap on drinks in one order, once it's known.
+   *
+   * Undefined until /public/venues/{slug} lands, and undefined means no
+   * client-side cap rather than a guessed 5 — a venue that raised its cap
+   * shouldn't have its patrons blocked at the platform default for the
+   * hundred milliseconds the fetch takes, and the checkout enforces the real
+   * number either way. This only exists to say no earlier, and more kindly,
+   * than a rejected order can.
+   */
+  const drinkLimit = venue?.max_drinks_per_order
+  const atLimit = drinkLimit !== undefined && cartCount >= drinkLimit
   // Priced off the deduped map, not by walking sections — an item appears in
   // both "Most ordered" and its own section, and summing the sections would
   // charge for it twice. Per unit, since two of the same drink can be built
@@ -158,6 +170,7 @@ export function Menu() {
                           <span>{qty}</span>
                           <button
                             onClick={() => setCart(addToCart(slug, item.id))}
+                            disabled={atLimit}
                             aria-label={`Add ${item.name}`}
                           >
                             +
@@ -183,8 +196,21 @@ export function Menu() {
 
       {cartCount > 0 && (
         <div className="sticky-bar">
+          {/* The cap is explained here rather than beside every disabled `+`:
+              on a phone the sticky bar is the one thing always in a thumb's
+              reach, and a row-level message would repeat itself down the
+              whole menu. aria-live so the reason is announced at the moment
+              the buttons go dead, not just painted for sighted patrons. */}
           <span>
-            {cartCount} item{cartCount > 1 ? 's' : ''} · ${(subtotalCents / 100).toFixed(2)}
+            {atLimit ? (
+              <span className="sticky-bar-limit" aria-live="polite">
+                {drinkLimit} drinks max per order · ${(subtotalCents / 100).toFixed(2)}
+              </span>
+            ) : (
+              <>
+                {cartCount} item{cartCount > 1 ? 's' : ''} · ${(subtotalCents / 100).toFixed(2)}
+              </>
+            )}
           </span>
           <Link to={venuePath(slug, '/order/cart')} className="btn btn-primary">
             View cart
