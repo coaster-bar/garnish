@@ -54,16 +54,28 @@ export function OrderStatus() {
   const [amendTip, setAmendTip] = useState<TipChoice | null>(null)
   const [customTip, setCustomTip] = useState('')
 
-  // Polls while the order is still live — no push/websocket channel yet, and
-  // SMS is the only real-time notification path anyway (spec §8: Safari
-  // can't push to a scanned tab). Short polling is the honest stand-in for
-  // "the web view reflects what the bartender just did" until that exists.
+  // Polls while the order is still live AND the tab is actually being looked
+  // at — no push/websocket channel yet, and SMS is the only real-time
+  // notification path anyway (spec §8: Safari can't push to a scanned tab).
+  // Short polling is the honest stand-in for "the web view reflects what the
+  // bartender just did" until that exists.
+  //
+  // The visibility half is not a micro-optimization. A backgrounded tab on a
+  // `ready` order is not terminal, so this used to poll every 30s until the
+  // phone died — one query a minute, all night, with nobody reading the
+  // answer. The database it wakes is serverless and billed by uptime (Neon
+  // scale-to-zero, see plumbing/DEPLOY.md "Compute budget"), so a forgotten
+  // tab is a real cost with no reader. Hidden means stop; visible means poll
+  // at once, which also makes coming back to the tab show fresh state rather
+  // than up to 30s of staleness.
   useEffect(() => {
     if (!orderId) return
     let cancelled = false
     let timer: ReturnType<typeof setTimeout>
 
     async function poll() {
+      clearTimeout(timer)
+      if (cancelled || document.hidden) return
       try {
         const result = await api.getOrder(orderId!)
         if (cancelled) return
@@ -76,10 +88,19 @@ export function OrderStatus() {
       }
     }
 
+    function onVisibilityChange() {
+      // Coming back to the tab: catch up immediately. Leaving it: the next
+      // poll() is a no-op, and clearing here stops a timer already in flight.
+      if (document.hidden) clearTimeout(timer)
+      else poll()
+    }
+
     poll()
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       cancelled = true
       clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [orderId])
 
