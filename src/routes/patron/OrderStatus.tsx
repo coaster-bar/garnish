@@ -62,12 +62,13 @@ export function OrderStatus() {
   //
   // The visibility half is not a micro-optimization. A backgrounded tab on a
   // `ready` order is not terminal, so this used to poll every 30s until the
-  // phone died — one query a minute, all night, with nobody reading the
-  // answer. The database it wakes is serverless and billed by uptime (Neon
-  // scale-to-zero, see plumbing/DEPLOY.md "Compute budget"), so a forgotten
-  // tab is a real cost with no reader. Hidden means stop; visible means poll
-  // at once, which also makes coming back to the tab show fresh state rather
-  // than up to 30s of staleness.
+  // phone died — two queries a minute, all night, with nobody reading the
+  // answer. It was written when the database billed by uptime (Neon; that
+  // metering is gone since the move to Supabase, see plumbing/DEPLOY.md), but
+  // the reason survives the provider: it is a patron's mobile data and battery
+  // being spent on an answer no one is looking at. Hidden means stop; visible
+  // means poll at once, which also makes coming back to the tab show fresh
+  // state rather than up to 30s of staleness.
   useEffect(() => {
     if (!orderId) return
     let cancelled = false
