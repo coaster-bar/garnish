@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../../components/Layout'
 import { ApiError, api } from '../../../lib/api-client'
-import { CardError, expiryValid, formatExpiryInput, luhnValid, tokenizeCard } from '../../../lib/payments'
+import { CardError, expiryValid, formatExpiryInput, luhnValid, stripeEnabled, tokenizeCard } from '../../../lib/payments'
+import { StripeCardField, type StripeCardFieldHandle } from '../../../components/StripeCardField'
 import { useVenueSlug, venuePath } from '../../../lib/venue'
 import type { PatronMe } from '../../../lib/types'
 
@@ -26,6 +27,7 @@ export function AccountPayment() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const cardRef = useRef<StripeCardFieldHandle>(null)
 
   useEffect(() => {
     api.getMe().then(setPatron).catch(() => setPatron(null))
@@ -54,11 +56,14 @@ export function AccountPayment() {
     setSaved(false)
   }
 
-  async function save() {
+  /** walletToken: from the Apple Pay / Google Pay sheet, in place of the card form. */
+  async function save(walletToken?: string) {
     if (busy) return
     const problems: Partial<Record<Field, string>> = {}
-    for (const field of ['card', 'expiry', 'cvc'] as Field[]) problems[field] = validateField(field)
-    const firstBad = (['card', 'expiry', 'cvc'] as Field[]).find((f) => problems[f])
+    // The Payment Element validates itself, at tokenize().
+    const fields: Field[] = stripeEnabled ? [] : ['card', 'expiry', 'cvc']
+    for (const field of fields) problems[field] = validateField(field)
+    const firstBad = walletToken ? undefined : fields.find((f) => problems[f])
     if (firstBad) {
       setFieldErrors(problems)
       document.getElementById(`pay-${firstBad}`)?.focus()
@@ -69,7 +74,9 @@ export function AccountPayment() {
     setError(null)
     try {
       // Card goes to the provider first; only the token reaches our backend.
-      const token = await tokenizeCard({ number: cardNumber, expiry, cvc })
+      const token =
+        walletToken ??
+        (stripeEnabled ? await cardRef.current!.tokenize() : await tokenizeCard({ number: cardNumber, expiry, cvc }))
       setPatron(await api.savePaymentMethod(token))
       setCardNumber('')
       setExpiry('')
@@ -105,7 +112,7 @@ export function AccountPayment() {
           : 'Add a card now, or leave it — checkout will ask when you order.'}
       </p>
 
-      {import.meta.env.DEV && (
+      {import.meta.env.DEV && !stripeEnabled && (
         <button
           type="button"
           className="dev-fill"
@@ -120,58 +127,64 @@ export function AccountPayment() {
         </button>
       )}
 
-      <input
-        id="pay-card"
-        className={inputClass('card')}
-        inputMode="numeric"
-        autoComplete="cc-number"
-        placeholder="Card number"
-        value={cardNumber}
-        onChange={(e) => {
-          setCardNumber(e.target.value)
-          clearFieldError('card')
-        }}
-        onBlur={() => handleBlur('card')}
-      />
-      <FieldError field="card" />
-
-      <div className="auth-row">
-        <input
-          id="pay-expiry"
-          className={inputClass('expiry')}
-          inputMode="numeric"
-          autoComplete="cc-exp"
-          placeholder="MM/YY"
-          maxLength={7}
-          value={expiry}
-          onChange={(e) => {
-            setExpiry(formatExpiryInput(e.target.value, expiry))
-            clearFieldError('expiry')
-          }}
-          onBlur={() => handleBlur('expiry')}
-        />
-        <input
-          id="pay-cvc"
-          className={inputClass('cvc')}
-          inputMode="numeric"
-          autoComplete="cc-csc"
-          placeholder="CVC"
-          maxLength={4}
-          value={cvc}
-          onChange={(e) => {
-            setCvc(e.target.value)
-            clearFieldError('cvc')
-          }}
-          onBlur={() => handleBlur('cvc')}
-        />
-      </div>
-      <FieldError field="expiry" />
-      <FieldError field="cvc" />
+      {stripeEnabled ? (
+        <StripeCardField ref={cardRef} wallet={{ beforeOpen: () => !busy, onToken: (token) => save(token) }} />
+      ) : (
+        <>
+          <input
+            id="pay-card"
+            className={inputClass('card')}
+            inputMode="numeric"
+            autoComplete="cc-number"
+            placeholder="Card number"
+            value={cardNumber}
+            onChange={(e) => {
+              setCardNumber(e.target.value)
+              clearFieldError('card')
+            }}
+            onBlur={() => handleBlur('card')}
+          />
+          <FieldError field="card" />
+  
+          <div className="auth-row">
+            <input
+              id="pay-expiry"
+              className={inputClass('expiry')}
+              inputMode="numeric"
+              autoComplete="cc-exp"
+              placeholder="MM/YY"
+              maxLength={7}
+              value={expiry}
+              onChange={(e) => {
+                setExpiry(formatExpiryInput(e.target.value, expiry))
+                clearFieldError('expiry')
+              }}
+              onBlur={() => handleBlur('expiry')}
+            />
+            <input
+              id="pay-cvc"
+              className={inputClass('cvc')}
+              inputMode="numeric"
+              autoComplete="cc-csc"
+              placeholder="CVC"
+              maxLength={4}
+              value={cvc}
+              onChange={(e) => {
+                setCvc(e.target.value)
+                clearFieldError('cvc')
+              }}
+              onBlur={() => handleBlur('cvc')}
+            />
+          </div>
+          <FieldError field="expiry" />
+          <FieldError field="cvc" />
+        </>
+      )}
 
       {error && <p className="field-error">{error}</p>}
       {saved && <p className="save-confirm">Card saved.</p>}
 
-      <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={save}>
+      <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => save()}>
         {busy ? 'Saving…' : patron?.has_payment_method ? 'Replace card' : 'Save card'}
       </button>
 

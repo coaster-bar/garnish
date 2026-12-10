@@ -9,7 +9,8 @@ import { clearPendingCheckout, getPendingCheckout, mergePendingCheckout } from '
 import { formatPhone } from '../../lib/format'
 import { menuItemsById } from '../../lib/menu'
 import { unitPriceCents } from '../../lib/modifiers'
-import { CardError, expiryValid, formatExpiryInput, luhnValid, tokenizeCard } from '../../lib/payments'
+import { CardError, expiryValid, formatExpiryInput, luhnValid, stripeEnabled, tokenizeCard } from '../../lib/payments'
+import { StripeCardField, type StripeCardFieldHandle } from '../../components/StripeCardField'
 import { normalizeUsPhone } from '../../lib/phone'
 import { computeTotalsPreview } from '../../lib/tipMath'
 import { useVenueSlug, venuePath } from '../../lib/venue'
@@ -65,6 +66,7 @@ export function Checkout() {
   const [expiry, setExpiry] = useState('')
   const [cvc, setCvc] = useState('')
   const [consent, setConsent] = useState(false)
+  const cardRef = useRef<StripeCardFieldHandle>(null)
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -308,7 +310,8 @@ export function Checkout() {
     if (!patron) fields.push('phone')
     if (!showDetails) return fields
     if (needsDob) fields.push('dob')
-    if (needsCard) fields.push('card', 'expiry', 'cvc', 'consent')
+    // With Stripe the Payment Element validates its own fields at tokenize().
+    if (needsCard) fields.push(...(stripeEnabled ? [] : (['card', 'expiry', 'cvc'] as Field[])), 'consent')
     return fields
   }
 
@@ -341,18 +344,39 @@ export function Checkout() {
     setError(null)
   }
 
-  async function submit() {
-    if (busy) return
-
-    const fields = requiredFields()
+  /** Flag every missing field and focus the first. True when all are filled. */
+  function validateRequired(fields: Field[]): boolean {
     const problems: Partial<Record<Field, string>> = {}
     for (const field of fields) problems[field] = validateField(field)
     const firstBad = fields.find((field) => problems[field])
     if (firstBad) {
       setFieldErrors(problems)
       document.getElementById(`field-${firstBad}`)?.focus()
-      return
+      return false
     }
+    return true
+  }
+
+  /**
+   * Apple Pay / Google Pay tapped. The sheet only opens if everything else the
+   * form needs (number, birthday, consent) is already there, so a patron never
+   * authenticates a wallet only to be sent back to tick a box.
+   */
+  function beforeWalletOpen(): boolean {
+    if (busy) return false
+    return validateRequired(requiredFields())
+  }
+
+  /**
+   * walletToken: a PaymentMethod id the Apple Pay / Google Pay sheet already
+   * produced, used in place of tokenizing the card form. Everything after
+   * that is identical for both.
+   */
+  async function submit(walletToken?: string) {
+    if (busy) return
+
+    const fields = requiredFields()
+    if (!walletToken && !validateRequired(fields)) return
 
     setBusy(true)
     setError(null)
@@ -366,8 +390,10 @@ export function Checkout() {
         oneOffCardSetDefault?: boolean
       } = {}
       if (fields.includes('dob')) patch.dob = dob
-      if (fields.includes('card')) {
-        const token = await tokenizeCard({ number: cardNumber, expiry, cvc })
+      if (fields.includes('consent')) {
+        const token =
+          walletToken ??
+          (stripeEnabled ? await cardRef.current!.tokenize() : await tokenizeCard({ number: cardNumber, expiry, cvc }))
         if (usingOtherCard) {
           // They already have a card. This one is for this order, and only
           // becomes the default if they said so.
@@ -549,53 +575,62 @@ export function Checkout() {
           {needsCard && (
             <>
               <p className="eyebrow">Card</p>
-              <input
-                id="field-card"
-                className={inputClass('card')}
-                inputMode="numeric"
-                autoComplete="cc-number"
-                placeholder="Card number"
-                value={cardNumber}
-                onChange={(e) => {
-                  setCardNumber(e.target.value)
-                  clearFieldError('card')
-                }}
-                onBlur={() => handleBlur('card')}
-              />
-              <FieldError field="card" />
-
-              <div className="auth-row">
-                <input
-                  id="field-expiry"
-                  className={inputClass('expiry')}
-                  inputMode="numeric"
-                  autoComplete="cc-exp"
-                  placeholder="MM/YY"
-                  maxLength={7}
-                  value={expiry}
-                  onChange={(e) => {
-                    setExpiry(formatExpiryInput(e.target.value, expiry))
-                    clearFieldError('expiry')
-                  }}
-                  onBlur={() => handleBlur('expiry')}
+              {stripeEnabled ? (
+                <StripeCardField
+                  ref={cardRef}
+                  wallet={{ beforeOpen: beforeWalletOpen, onToken: (token) => submit(token) }}
                 />
-                <input
-                  id="field-cvc"
-                  className={inputClass('cvc')}
-                  inputMode="numeric"
-                  autoComplete="cc-csc"
-                  placeholder="CVC"
-                  maxLength={4}
-                  value={cvc}
-                  onChange={(e) => {
-                    setCvc(e.target.value)
-                    clearFieldError('cvc')
-                  }}
-                  onBlur={() => handleBlur('cvc')}
-                />
-              </div>
-              <FieldError field="expiry" />
-              <FieldError field="cvc" />
+              ) : (
+                <>
+                  <input
+                    id="field-card"
+                    className={inputClass('card')}
+                    inputMode="numeric"
+                    autoComplete="cc-number"
+                    placeholder="Card number"
+                    value={cardNumber}
+                    onChange={(e) => {
+                      setCardNumber(e.target.value)
+                      clearFieldError('card')
+                    }}
+                    onBlur={() => handleBlur('card')}
+                  />
+                  <FieldError field="card" />
+  
+                  <div className="auth-row">
+                    <input
+                      id="field-expiry"
+                      className={inputClass('expiry')}
+                      inputMode="numeric"
+                      autoComplete="cc-exp"
+                      placeholder="MM/YY"
+                      maxLength={7}
+                      value={expiry}
+                      onChange={(e) => {
+                        setExpiry(formatExpiryInput(e.target.value, expiry))
+                        clearFieldError('expiry')
+                      }}
+                      onBlur={() => handleBlur('expiry')}
+                    />
+                    <input
+                      id="field-cvc"
+                      className={inputClass('cvc')}
+                      inputMode="numeric"
+                      autoComplete="cc-csc"
+                      placeholder="CVC"
+                      maxLength={4}
+                      value={cvc}
+                      onChange={(e) => {
+                        setCvc(e.target.value)
+                        clearFieldError('cvc')
+                      }}
+                      onBlur={() => handleBlur('cvc')}
+                    />
+                  </div>
+                  <FieldError field="expiry" />
+                  <FieldError field="cvc" />
+                </>
+              )}
 
               <label className={`consent-row ${fieldErrors.consent ? 'consent-row-invalid' : ''}`}>
                 <input
@@ -652,7 +687,7 @@ export function Checkout() {
       <button
         className="btn btn-primary btn-lg btn-block"
         disabled={busy}
-        onClick={phase === 'confirm' && !usingOtherCard ? placeOrder : submit}
+        onClick={phase === 'confirm' && !usingOtherCard ? placeOrder : () => submit()}
       >
         {busy
           ? patron

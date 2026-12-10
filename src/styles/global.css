@@ -2396,3 +2396,26 @@ input {
   background: var(--bg);
   padding: 16px 18px 20px;
 }
+
+/* Stripe's Payment Element (components/StripeCardField.tsx). It draws its own
+   inputs inside an iframe; this only spaces it like the stub fields it
+   replaces. */
+.stripe-card-field {
+  margin: 4px 0 12px;
+}
+
+/* "or pay with card" between the Apple Pay / Google Pay row and the card form. */
+.stripe-wallet-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.stripe-wallet-divider::before,
+.stripe-wallet-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border);
+}

@@ -1,5 +1,14 @@
-// Client-side card tokenization — stubbed.
+// Client-side card tokenization.
 //
+// Two implementations behind one contract (an opaque token in, never a PAN):
+//
+//   - Stripe, when VITE_STRIPE_PUBLISHABLE_KEY is set: the Payment Element in
+//     components/StripeCardField.tsx creates a PaymentMethod and its id is the
+//     token. The backend saves it to the patron's platform customer.
+//   - The stub below otherwise, for the DEV_STUB_PAYMENTS stack, where the
+//     backend never calls Stripe and accepts pm_stub_ tokens.
+//
+// The stub's original rationale, still true of both:
 // This is the seam a real provider SDK drops into: Stripe Elements, or Square's
 // Web Payments SDK. Both work the same way and the shape here matches theirs
 // deliberately — the card details go straight from the form to the provider,
@@ -12,6 +21,28 @@
 // start means swapping the stub for a real SDK changes this file and nothing
 // else. The backend already takes a `payment_method_token` (see
 // api.savePaymentMethod), so the contract on the other side is unchanged too.
+
+import { loadStripe, type Stripe } from '@stripe/stripe-js'
+
+const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string | undefined
+
+/** Whether card entry goes to Stripe (true) or the dev stub (false). */
+export const stripeEnabled = Boolean(publishableKey)
+
+if (publishableKey && /^pk_live_/.test(publishableKey)) {
+  // Same rule as the backend's settings: sandbox only until Connect has been
+  // run live on purpose.
+  throw new Error('VITE_STRIPE_PUBLISHABLE_KEY is a live key; use a pk_test_ key.')
+}
+
+let stripePromise: Promise<Stripe | null> | null = null
+
+/** Stripe.js, loaded once, on first use — never on pages without a card field. */
+export function getStripe(): Promise<Stripe | null> {
+  if (!publishableKey) return Promise.resolve(null)
+  stripePromise ??= loadStripe(publishableKey)
+  return stripePromise
+}
 
 export type CardInput = {
   number: string
