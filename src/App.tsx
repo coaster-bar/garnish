@@ -16,6 +16,7 @@ import { PlatformVenuePicker } from './routes/platform/VenuePicker'
 import { PlatformCards } from './routes/platform/Cards'
 import { RequirePatron } from './components/RequirePatron'
 import { useVenueSlug, venuePath } from './lib/venue'
+import { PrivacyPage, SmsTermsPage, TermsPage } from './routes/legal/LegalPage'
 
 function VenueRedirect() {
   return <Navigate to={venuePath(useVenueSlug(), '/order')} replace />
@@ -37,6 +38,9 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<VenueIndex />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/sms" element={<SmsTermsPage />} />
 
       {/* No landing page. Scanning a coaster or tapping a bar in the index
           means one thing — show me the drinks — and a screen whose only

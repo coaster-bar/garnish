@@ -5,6 +5,7 @@ import { ApiError, api } from '../../../lib/api-client'
 import { EMPTY_PHONE, phoneProblem, phoneToE164, type PhoneValue } from '../../../lib/phone'
 import { PhoneField } from '../../../components/PhoneField'
 import { useVenueSlug, venuePath } from '../../../lib/venue'
+import { SmsConsent } from '../../../components/SmsConsent'
 
 export function Phone() {
   const navigate = useNavigate()
@@ -48,6 +49,7 @@ export function Phone() {
         autoFocus
       />
       {error && <p className="field-error">{error}</p>}
+      <SmsConsent />
       <button className="btn btn-primary btn-lg btn-block" disabled={submitting} onClick={submit}>
         {submitting ? 'Sending…' : 'Continue'}
       </button>

@@ -13,6 +13,7 @@ import { CardError, expiryValid, formatExpiryInput, luhnValid, stripeEnabled, to
 import { StripeCardField, type StripeCardFieldHandle } from '../../components/StripeCardField'
 import { EMPTY_PHONE, phoneFromE164, phoneProblem, phoneToE164, type PhoneValue } from '../../lib/phone'
 import { PhoneField } from '../../components/PhoneField'
+import { SmsConsent } from '../../components/SmsConsent'
 import { computeTotalsPreview } from '../../lib/tipMath'
 import { useVenueSlug, venuePath } from '../../lib/venue'
 import type { Menu as MenuData, PatronMe, VenuePublic } from '../../lib/types'
@@ -501,6 +502,7 @@ export function Checkout() {
             autoFocus
           />
           <FieldError field="phone" />
+          <SmsConsent />
           {/* Deliberately quiet. It resolves in a few hundred milliseconds and
               nothing waits on it — announcing "checking…" would draw attention
               to a lookup the patron never asked for. */}
@@ -653,9 +655,14 @@ export function Checkout() {
                   }}
                 />
                 <span>
-                  I authorize Coaster to charge this card for orders I place by text or web,
-                  including future off-session charges. Your card is charged when your drink is
-                  handed to you.
+                  I authorize the bar I order from to charge this card through Coaster for orders
+                  I place, without re-entering it. Each order is held when I place it and charged
+                  when my drink is handed over, or about 20 minutes after it's ready if I don't
+                  pick it up (I'll get a text first). See the{' '}
+                  <a href="/terms" target="_blank" rel="noopener">
+                    Terms
+                  </a>
+                  .
                 </span>
               </label>
               <FieldError field="consent" />

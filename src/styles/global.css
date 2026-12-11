@@ -2501,3 +2501,43 @@ input {
   flex: 1;
   border-top: 1px solid var(--border);
 }
+
+/* ---- SMS disclosure (components/SmsConsent.tsx) ---- */
+.sms-consent {
+  margin: 0.75rem 0 1rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+.sms-consent a,
+.consent-row a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* ---- Terms / privacy / SMS terms (routes/legal/LegalPage.tsx) ---- */
+.legal-page {
+  line-height: 1.6;
+  padding-bottom: 3rem;
+}
+.legal-page h1 {
+  font-size: 1.5rem;
+  margin: 0.5rem 0 0.25rem;
+}
+.legal-page h2 {
+  font-size: 1.1rem;
+  margin: 1.75rem 0 0.5rem;
+}
+.legal-page ul {
+  padding-left: 1.25rem;
+}
+.legal-page li {
+  margin: 0.3rem 0;
+}
+.legal-page .legal-subitem {
+  margin-left: 1.25rem;
+}
+.legal-page a {
+  color: inherit;
+  text-decoration: underline;
+}
