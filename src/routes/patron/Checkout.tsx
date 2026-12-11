@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../components/Layout'
 import { OrderLines } from '../../components/OrderLines'
 import { ApiError, api, PATRON_TOKEN_KEY } from '../../lib/api-client'
-import { dobProblem } from '../../lib/age'
+import { dobInputToIso, dobProblem, formatDobInput, formatDobLong, isoToDobInput } from '../../lib/age'
 import { clearCart, getCart, toOrderLines, type CartUnit } from '../../lib/cart'
 import { clearPendingCheckout, getPendingCheckout, mergePendingCheckout } from '../../lib/checkout'
 import { formatPhone } from '../../lib/format'
@@ -11,7 +11,8 @@ import { menuItemsById } from '../../lib/menu'
 import { unitPriceCents } from '../../lib/modifiers'
 import { CardError, expiryValid, formatExpiryInput, luhnValid, stripeEnabled, tokenizeCard } from '../../lib/payments'
 import { StripeCardField, type StripeCardFieldHandle } from '../../components/StripeCardField'
-import { normalizeUsPhone } from '../../lib/phone'
+import { EMPTY_PHONE, phoneFromE164, phoneProblem, phoneToE164, type PhoneValue } from '../../lib/phone'
+import { PhoneField } from '../../components/PhoneField'
 import { computeTotalsPreview } from '../../lib/tipMath'
 import { useVenueSlug, venuePath } from '../../lib/venue'
 import type { Menu as MenuData, PatronMe, VenuePublic } from '../../lib/types'
@@ -60,8 +61,12 @@ export function Checkout() {
   const [pending] = useState(getPendingCheckout(slug))
   const [patron, setPatron] = useState<PatronMe | null>(null)
 
-  const [phone, setPhone] = useState('')
-  const [dob, setDob] = useState('')
+  const [phone, setPhone] = useState<PhoneValue>(EMPTY_PHONE)
+  // What the field shows ("03 / 15 / 1994"); `dob` is the ISO date the API
+  // takes, or null while the patron is part-way through typing it.
+  const [dobText, setDobText] = useState('')
+  const dob = dobInputToIso(dobText)
+  const dobLong = dob ? formatDobLong(dob) : null
   const [cardNumber, setCardNumber] = useState('')
   const [expiry, setExpiry] = useState('')
   const [cvc, setCvc] = useState('')
@@ -220,7 +225,7 @@ export function Checkout() {
   useEffect(() => {
     // A signed-in patron isn't typing a number; their state came from getMe.
     if (patron) return
-    const e164 = normalizeUsPhone(phone)
+    const e164 = phoneToE164(phone)
     if (!e164) {
       setNeedsDetails(null)
       setChecking(false)
@@ -255,11 +260,12 @@ export function Checkout() {
   function validateField(field: Field): string | undefined {
     switch (field) {
       case 'phone':
-        return normalizeUsPhone(phone) ? undefined : 'Enter a 10-digit US mobile number.'
+        return phoneProblem(phone) ?? undefined
       case 'dob':
         // The venue's own minimum, not a hardcoded 21 — age_gate_minimum is
         // configurable per venue. Falls back to 21 only while the venue
         // request is in flight.
+        if (dob === null) return 'Finish the date: MM / DD / YYYY.'
         return dobProblem(dob, venue?.age_gate_minimum ?? 21)?.message
       case 'card':
         return luhnValid(cardNumber.replace(/\D/g, '')) ? undefined : 'That card number doesn’t look right.'
@@ -330,10 +336,10 @@ export function Checkout() {
       // rather than colliding with whatever the last run left in the dev
       // database. Asserting needs_details skips the debounce; the lookup
       // agrees a moment later, so the reveal doesn't flicker.
-      setPhone(`(203) 555-${String(Math.floor(Math.random() * 9000) + 1000)}`)
+      setPhone(phoneFromE164(`+1203555${String(Math.floor(Math.random() * 9000) + 1000)}`))
       setNeedsDetails(true)
     }
-    if (needsDob) setDob('1994-03-15')
+    if (needsDob) setDobText(isoToDobInput('1994-03-15'))
     if (needsCard) {
       setCardNumber('4242 4242 4242 4242')
       setExpiry('12/34')
@@ -389,7 +395,7 @@ export function Checkout() {
         oneOffCardToken?: string
         oneOffCardSetDefault?: boolean
       } = {}
-      if (fields.includes('dob')) patch.dob = dob
+      if (fields.includes('dob')) patch.dob = dob ?? ''
       if (fields.includes('consent')) {
         const token =
           walletToken ??
@@ -416,7 +422,7 @@ export function Checkout() {
 
       // A stranger: park what they gave us and go prove the number is theirs.
       mergePendingCheckout(slug, { ...patch, awaitingVerification: true })
-      const e164 = normalizeUsPhone(phone)!
+      const e164 = phoneToE164(phone)!
       await api.requestOtp(slug, e164)
       navigate(venuePath(slug, '/auth/verify'), {
         state: { phone: e164, returnTo: venuePath(slug, '/order/checkout') },
@@ -483,16 +489,12 @@ export function Checkout() {
             We'll text you a code, then a message when your drink is ready. If you've ordered with
             Coaster before, that's all we need.
           </p>
-          <input
+          <PhoneField
             id="field-phone"
-            className={inputClass('phone')}
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="(555) 555-5555"
+            invalid={!!fieldErrors.phone}
             value={phone}
-            onChange={(e) => {
-              setPhone(e.target.value)
+            onChange={(next) => {
+              setPhone(next)
               clearFieldError('phone')
             }}
             onBlur={() => handleBlur('phone')}
@@ -560,15 +562,23 @@ export function Checkout() {
               <input
                 id="field-dob"
                 className={inputClass('dob')}
-                type="date"
-                value={dob}
+                inputMode="numeric"
+                autoComplete="bday"
+                placeholder="MM / DD / YYYY"
+                aria-describedby={dobLong ? 'field-dob-readback' : undefined}
+                value={dobText}
                 onChange={(e) => {
-                  setDob(e.target.value)
+                  setDobText(formatDobInput(e.target.value, dobText))
                   clearFieldError('dob')
                 }}
                 onBlur={() => handleBlur('dob')}
               />
               <FieldError field="dob" />
+              {dobLong && !fieldErrors.dob && (
+                <p id="field-dob-readback" className="dob-readback">
+                  {dobLong}
+                </p>
+              )}
             </>
           )}
 

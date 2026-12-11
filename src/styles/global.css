@@ -1589,6 +1589,88 @@ input {
 
 /* Checkout asks for a date of birth, and a bare date input gives no hint what
    it is for — the placeholder trick that works for text inputs is unavailable. */
+/* Phone number: country and number in one box that looks like .auth-input.
+   The <select> covers the flag at zero opacity, so tapping the flag opens the
+   system country list while the box shows only "+1". */
+.phone-field {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 14px;
+}
+
+.phone-field.auth-input-invalid {
+  border-radius: var(--radius);
+}
+
+.phone-field:focus-within {
+  border-color: var(--accent);
+}
+
+.phone-country {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 16px;
+  border-right: 1px solid var(--border);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-country-flag {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.phone-country svg {
+  color: var(--text-dim);
+}
+
+.phone-country select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 1rem; /* under 16px, iOS zooms the page when it opens */
+}
+
+.phone-country:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.phone-field input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  padding: 14px 16px 14px 12px;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* The typed date of birth: fixed-width digits so the slashes don't shift as
+   the patron types, and a read-back of the date in words underneath. */
+#field-dob {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.dob-readback {
+  margin: -6px 0 16px;
+  font-size: 0.9rem;
+  color: var(--text-dim);
+}
+
 .field-label {
   display: block;
   font-size: 0.8125rem;

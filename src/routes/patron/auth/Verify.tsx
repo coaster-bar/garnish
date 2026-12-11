@@ -4,7 +4,8 @@ import { Layout } from '../../../components/Layout'
 import { PinEntry } from '../../../components/PinEntry'
 import { ApiError, api, PATRON_TOKEN_KEY } from '../../../lib/api-client'
 import { formatPhone } from '../../../lib/format'
-import { normalizeUsPhone } from '../../../lib/phone'
+import { EMPTY_PHONE, phoneFromE164, phoneProblem, phoneToE164, type PhoneValue } from '../../../lib/phone'
+import { PhoneField } from '../../../components/PhoneField'
 import { useVenueSlug, venuePath } from '../../../lib/venue'
 
 const CODE_LENGTH = 6
@@ -30,7 +31,7 @@ export function Verify() {
   // mistyped digit is not worth that. The typo is also the moment they're most
   // likely to give up: they are waiting for a text that can never arrive.
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState<PhoneValue>(EMPTY_PHONE)
   const [draftError, setDraftError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
 
@@ -77,16 +78,16 @@ export function Verify() {
   function startEditing() {
     // Seeded with the number they're stuck on, so fixing one wrong digit is
     // an edit rather than a re-type.
-    setDraft(formatPhone(phone!))
+    setDraft(phoneFromE164(phone!))
     setDraftError(null)
     setEditing(true)
   }
 
   async function sendToNewNumber() {
     if (sending) return
-    const e164 = normalizeUsPhone(draft)
+    const e164 = phoneToE164(draft)
     if (!e164) {
-      setDraftError('Enter a 10-digit US mobile number.')
+      setDraftError(phoneProblem(draft))
       return
     }
 
@@ -112,15 +113,11 @@ export function Verify() {
     return (
       <Layout title="Verify">
         <p className="eyebrow">Send the code to</p>
-        <input
-          className={`auth-input ${draftError ? 'auth-input-invalid' : ''}`}
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          placeholder="(555) 555-5555"
+        <PhoneField
           value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value)
+          invalid={!!draftError}
+          onChange={(next) => {
+            setDraft(next)
             setDraftError(null)
           }}
           autoFocus

@@ -1,5 +1,6 @@
+import { formatStoredPhone } from './phone'
+
+/** A stored E.164 number for display, e.g. "+1 (203) 321-5503". */
 export function formatPhone(phone: string): string {
-  const d = phone.replace(/\D/g, '')
-  if (d.length !== 10) return phone
-  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`
+  return formatStoredPhone(phone)
 }

@@ -2,25 +2,24 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Layout } from '../../../components/Layout'
 import { ApiError, api } from '../../../lib/api-client'
-import { normalizeUsPhone } from '../../../lib/phone'
+import { EMPTY_PHONE, phoneProblem, phoneToE164, type PhoneValue } from '../../../lib/phone'
+import { PhoneField } from '../../../components/PhoneField'
 import { useVenueSlug, venuePath } from '../../../lib/venue'
 
 export function Phone() {
   const navigate = useNavigate()
   const slug = useVenueSlug()
-  const [phone, setPhone] = useState('')
+  const [phone, setPhone] = useState<PhoneValue>(EMPTY_PHONE)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   async function submit() {
     if (submitting) return
-    // normalizeUsPhone rather than a bare ten-digit count, which silently
-    // rejected "+1 203 555 0147" and "1 (203) 555-0147" — both eleven digits,
-    // both what a person or an autofill routinely produces. And the button
-    // stays enabled, so a rejection says why instead of doing nothing.
-    const e164 = normalizeUsPhone(phone)
+    // The button stays enabled, so a rejection says why instead of doing
+    // nothing (see lib/phone.ts for why that matters).
+    const e164 = phoneToE164(phone)
     if (!e164) {
-      setError('Enter a 10-digit US mobile number.')
+      setError(phoneProblem(phone))
       return
     }
     setSubmitting(true)
@@ -39,14 +38,11 @@ export function Phone() {
     <Layout title="Sign in">
       <p className="eyebrow">Enter your phone number</p>
       <p className="auth-copy">We'll text you a code — no password needed.</p>
-      <input
-        className="auth-input"
-        type="tel"
-        inputMode="tel"
-        placeholder="(555) 555-5555"
+      <PhoneField
         value={phone}
-        onChange={(e) => {
-          setPhone(e.target.value)
+        invalid={!!error}
+        onChange={(next) => {
+          setPhone(next)
           setError(null)
         }}
         autoFocus
